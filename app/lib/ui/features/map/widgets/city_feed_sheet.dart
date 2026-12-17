@@ -1,5 +1,6 @@
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
+import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,85 +40,100 @@ class CityFeedSheet extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          const SizedBox(height: 10),
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.borderStrong,
-                borderRadius: BorderRadius.circular(99),
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const SizedBox(height: AppSpacing.sm),
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.borderStrong,
+                  borderRadius: BorderRadius.circular(99),
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-            child: Row(
-              children: <Widget>[
-                const Icon(
-                  Icons.dynamic_feed_rounded,
-                  color: AppColors.spotPrimary,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          'Что нового рядом',
-                          style: textTheme.titleLarge,
-                        ),
-                      ),
-                      Text(
-                        'Свежие точки, замеры воды и чайные тайники',
-                        style: textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  tooltip: 'Закрыть ленту',
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-          ),
-          const Divider(),
-          if (points.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                'Пока нет обновлений в этом районе.',
-                textAlign: TextAlign.center,
-                style: textTheme.bodyMedium,
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.xxs,
+                AppSpacing.sm,
               ),
-            )
-          else
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                itemCount: points.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final point = points[index];
-                  return _FeedPointTile(
-                    point: point,
-                    onTap: () => onSelectPoint(point),
-                  );
-                },
+              child: Row(
+                children: <Widget>[
+                  const Icon(
+                    Icons.dynamic_feed_rounded,
+                    color: AppColors.spotPrimary,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'Что нового рядом',
+                            style: textTheme.titleLarge,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          'Свежие точки, замеры воды и чайные тайники',
+                          style: textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: 'Закрыть ленту',
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
               ),
             ),
-        ],
+            const Divider(),
+            if (points.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Text(
+                  'Пока нет обновлений в этом районе.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium,
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.sm,
+                    AppSpacing.md,
+                    AppSpacing.xl,
+                  ),
+                  itemCount: points.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(height: AppSpacing.sm),
+                  itemBuilder: (context, index) {
+                    final point = points[index];
+                    return _FeedPointTile(
+                      point: point,
+                      onTap: () => onSelectPoint(point),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -177,7 +193,7 @@ class _FeedPointTile extends StatelessWidget {
     return Material(
       color: AppColors.bgCanvas,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
         side: BorderSide(
           color: point.isVerifiedBy8Cha
               ? AppColors.eighthCupGold.withValues(alpha: 0.7)
@@ -188,19 +204,19 @@ class _FeedPointTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(AppSpacing.sm),
           child: Row(
             children: <Widget>[
               Container(
-                width: 44,
-                height: 44,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: _softBg,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                 ),
-                child: Icon(_icon, color: _accent, size: 22),
+                child: Icon(_icon, color: _accent, size: 20),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,7 +232,7 @@ class _FeedPointTile extends StatelessWidget {
                           ),
                         ),
                         if (point.isVerifiedBy8Cha) ...<Widget>[
-                          const SizedBox(width: 6),
+                          const SizedBox(width: AppSpacing.xs),
                           const Icon(
                             Icons.verified_rounded,
                             size: 16,
@@ -226,7 +242,7 @@ class _FeedPointTile extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: AppSpacing.xxs),
                     Text(
                       _summaryLine(),
                       maxLines: 2,

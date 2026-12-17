@@ -1,5 +1,6 @@
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
+import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
 import 'package:bananada/ui/features/map/widgets/emergency_cache_alert_dialog.dart';
 import 'package:flutter/services.dart';
@@ -116,14 +117,10 @@ class PointPreviewSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-              Center(
+            // Pinned drag handle so scrolled content never clips against the top edge
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Center(
                 child: Container(
                   width: 36,
                   height: 4,
@@ -133,57 +130,81 @@ class PointPreviewSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              // Badges & close button
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: <Widget>[
-                        _PillBadge(
-                          icon: _categoryIcon,
-                          label: point.category.label,
-                          background: _softAccentColor,
-                          foreground: _accentColor,
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+              // Badges & optically aligned close button (48dp tap target, 16dp edge rail)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.xxs,
+                  0,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Wrap(
+                          spacing: AppSpacing.xs,
+                          runSpacing: AppSpacing.xs,
+                          children: <Widget>[
+                            _PillBadge(
+                              icon: _categoryIcon,
+                              label: point.category.label,
+                              background: _softAccentColor,
+                              foreground: _accentColor,
+                            ),
+                            if (point.isVerifiedBy8Cha)
+                              const _PillBadge(
+                                icon: Icons.verified_rounded,
+                                label: 'Одобрено Восьмой\u00A0чашей',
+                                background: AppColors.eighthCupSoft,
+                                foreground: AppColors.eighthCupText,
+                              ),
+                            if (point.isOsmRaw)
+                              const _PillBadge(
+                                icon: Icons.public_rounded,
+                                label: 'OSM без замеров',
+                                background: AppColors.surfaceSecondary,
+                                foreground: AppColors.textSecondary,
+                              ),
+                            if (point.isDemo)
+                              const _PillBadge(
+                                icon: Icons.visibility_outlined,
+                                label: 'Демо',
+                                background: AppColors.surfaceSecondary,
+                                foreground: AppColors.textMuted,
+                              ),
+                          ],
                         ),
-                        if (point.isVerifiedBy8Cha)
-                          const _PillBadge(
-                            icon: Icons.verified_rounded,
-                            label: 'Одобрено Восьмой чашей',
-                            background: AppColors.eighthCupSoft,
-                            foreground: AppColors.eighthCupText,
-                          ),
-                        if (point.isOsmRaw)
-                          const _PillBadge(
-                            icon: Icons.public_rounded,
-                            label: 'OSM без замеров',
-                            background: AppColors.surfaceSecondary,
-                            foreground: AppColors.textSecondary,
-                          ),
-                        if (point.isDemo)
-                          const _PillBadge(
-                            icon: Icons.visibility_outlined,
-                            label: 'Демо',
-                            background: AppColors.surfaceSecondary,
-                            foreground: AppColors.textMuted,
-                          ),
-                      ],
+                      ),
                     ),
-                  ),
-                  IconButton(
-                    onPressed: onClose,
-                    tooltip: 'Закрыть карточку',
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: AppColors.textSecondary,
+                    IconButton(
+                      onPressed: onClose,
+                      tooltip: 'Закрыть карточку',
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+              const SizedBox(height: AppSpacing.xs),
               Semantics(
                 header: true,
                 child: Text(
@@ -275,11 +296,9 @@ class PointPreviewSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-
-              // Emergency safety action strictly for Tea Caches (with >= 16dp spacing)
+              // Emergency safety action strictly for Tea Caches (exact 16dp separation)
               if (point.category == PointCategory.cache) ...<Widget>[
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
                 OutlinedButton.icon(
                   onPressed: () async {
                     final delivered = await EmergencyCacheAlertDialog.show(
@@ -315,11 +334,14 @@ class PointPreviewSheet extends StatelessWidget {
                   ],
                 ),
               ),
+                  ],
+                ),
+              ),
             ),
             // Sticky primary CTA footer always reachable in 1 tap without scrolling
             const Divider(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              padding: AppSpacing.sheetFooterPadding,
               child: MediaQuery.textScalerOf(context).scale(14) > 18
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -517,7 +539,7 @@ class PointPreviewSheet extends StatelessWidget {
                 accent: AppColors.springPrimary,
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: _MetricTile(
                 label: 'Кислотность (pH)',
@@ -528,24 +550,27 @@ class PointPreviewSheet extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpacing.sm),
         // Permanent visible sanitary disclaimer right under PPM/pH tiles
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(AppSpacing.sm),
           decoration: BoxDecoration(
             color: AppColors.surfaceSecondary,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
             border: Border.all(color: AppColors.borderSubtle),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Icon(
-                Icons.health_and_safety_outlined,
-                size: 18,
-                color: AppColors.springDark,
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.health_and_safety_outlined,
+                  size: 18,
+                  color: AppColors.springDark,
+                ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Text(
                   'Санитарная памятка: замеры PPM и pH сделаны участниками и '
@@ -560,16 +585,19 @@ class PointPreviewSheet extends StatelessWidget {
           ),
         ),
         if (point.waterTasteNotes != null) ...<Widget>[
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.sm),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Icon(
-                Icons.spa_outlined,
-                size: 18,
-                color: AppColors.springPrimary,
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.spa_outlined,
+                  size: 18,
+                  color: AppColors.springPrimary,
+                ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Text(
                   'Вкус воды: ${point.waterTasteNotes}',
@@ -582,16 +610,19 @@ class PointPreviewSheet extends StatelessWidget {
           ),
         ],
         if (point.teaHint != null) ...<Widget>[
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.xs),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const Icon(
-                Icons.local_cafe_outlined,
-                size: 18,
-                color: AppColors.eighthCupText,
+              const Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(
+                  Icons.local_cafe_outlined,
+                  size: 18,
+                  color: AppColors.eighthCupText,
+                ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Text(
                   point.teaHint!,
@@ -725,10 +756,10 @@ class _MetricTile extends StatelessWidget {
 
     return MergeSemantics(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.all(AppSpacing.sm),
         decoration: BoxDecoration(
           color: AppColors.surfaceSecondary,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           border: Border.all(color: AppColors.borderSubtle),
         ),
         child: Column(
@@ -741,20 +772,23 @@ class _MetricTile extends StatelessWidget {
                 fontWeight: FontWeight.w500,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.xs),
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.end,
-              spacing: 6,
+              spacing: AppSpacing.xxs,
               runSpacing: 2,
               children: <Widget>[
                 Text(
                   value,
                   style: AppTypography.metricCard(color: accent),
                 ),
-                Text(
-                  unit,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textMuted,
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    unit,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ),
               ],
@@ -790,7 +824,10 @@ class _PillBadge extends StatelessWidget {
         );
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xxs,
+      ),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(99),
@@ -799,7 +836,7 @@ class _PillBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(icon, size: 14, color: foreground),
-          const SizedBox(width: 5),
+          const SizedBox(width: AppSpacing.xxs),
           Flexible(
             child: Text(
               label,

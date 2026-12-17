@@ -1,4 +1,5 @@
 import 'package:bananada/ui/core/theme/app_colors.dart';
+import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -64,15 +65,17 @@ final class AppTheme {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
+        titleSpacing: AppSpacing.md,
         titleTextStyle: textTheme.titleLarge,
       ),
       cardTheme: CardThemeData(
         color: AppColors.surfacePrimary,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
+        clipBehavior: Clip.antiAlias,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
           side: const BorderSide(color: AppColors.borderSubtle),
         ),
       ),
@@ -81,9 +84,12 @@ final class AppTheme {
           backgroundColor: AppColors.spotPrimary,
           foregroundColor: AppColors.surfacePrimary,
           minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           ),
           textStyle: textTheme.labelLarge,
         ),
@@ -93,10 +99,13 @@ final class AppTheme {
           foregroundColor: AppColors.textPrimary,
           backgroundColor: AppColors.surfacePrimary,
           minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
           side: const BorderSide(color: AppColors.borderInteractive),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           ),
           textStyle: textTheme.labelLarge,
         ),
@@ -125,7 +134,10 @@ final class AppTheme {
           borderRadius: BorderRadius.circular(24),
         ),
         labelStyle: textTheme.labelMedium,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs,
+        ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: AppColors.surfacePrimary,

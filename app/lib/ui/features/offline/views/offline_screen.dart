@@ -1,5 +1,6 @@
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
+import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:go_router/go_router.dart';
@@ -38,50 +39,51 @@ class _OfflineScreenState extends State<OfflineScreen> {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
+        insetPadding: AppSpacing.dialogInset,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(22),
+          padding: AppSpacing.dialogPadding,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Center(
                 child: Container(
-                  width: 68,
-                  height: 68,
+                  width: 64,
+                  height: 64,
                   decoration: const BoxDecoration(
                     color: AppColors.spotSoft,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.explore_rounded,
-                    size: 36,
+                    size: 32,
                     color: AppColors.spotPrimary,
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.md),
               Text(
-                'GPS-компас и карта 2x2 км',
+                'GPS\u2011компас и\u00A0карта 2×2\u00A0км',
                 textAlign: TextAlign.center,
                 style: textTheme.titleLarge,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.xs),
               Text(
                 'На Этапе 6 здесь откроется стрелка курса до «${point.title}», '
-                'точность GPS в метрах и загруженный фрагмент карты 2x2 км '
+                'точность GPS в метрах и загруженный фрагмент карты 2×2\u00A0км '
                 'для уверенного выхода к точке без мобильной связи.',
                 textAlign: TextAlign.center,
                 style: textTheme.bodyMedium,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.bgCanvas,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                   border: Border.all(color: AppColors.borderSubtle),
                 ),
                 child: Text(
@@ -93,7 +95,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               FilledButton(
                 onPressed: () => Navigator.of(dialogContext).pop(),
                 child: const Text('Понятно'),
@@ -120,7 +122,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
           final limit = widget.mapViewModel.offlineLimit;
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: AppSpacing.screenListPadding,
             children: <Widget>[
               SegmentedButton<_OfflineSegment>(
                 showSelectedIcon: false,
@@ -143,24 +145,24 @@ class _OfflineScreenState extends State<OfflineScreen> {
                   setState(() => _selectedSegment = selection.first);
                 },
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.md),
               if (_selectedSegment == _OfflineSegment.offline) ...<Widget>[
                 _OfflineHeaderSummary(
                   savedCount: savedPoints.length,
                   limit: limit,
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: AppSpacing.sm),
                 if (savedPoints.isEmpty)
                   _EmptyFeatureCard(
                     icon: Icons.explore_rounded,
                     accent: AppColors.springPrimary,
                     softBg: AppColors.springSoft,
-                    title: 'Микро-карты 2x2 км и GPS-компас',
+                    title: 'Микро-карты 2×2\u00A0км и\u00A0GPS\u2011компас',
                     body:
                         'Сохраняйте до $limit карточек родников, мест или тайников '
                         'на вкладке «Карта». В лесу без мобильной сети вы откроете '
-                        'описание, ориентиры, участок карты 2x2 км и стрелку GPS-компаса '
-                        'за одно нажатие.',
+                        'описание, ориентиры, участок карты 2×2\u00A0км и стрелку '
+                        'GPS\u2011компаса за одно нажатие.',
                     ctaLabel: 'Выбрать точку на карте',
                     onPressed: () => context.go('/map'),
                   )
@@ -172,7 +174,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
                       style: textTheme.titleMedium,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: AppSpacing.sm),
                   for (final point in savedPoints) ...<Widget>[
                     _SavedOfflinePointCard(
                       point: point,
@@ -180,7 +182,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
                       onOpenCompass: () => _showCompassPreview(point),
                       onRemove: () => widget.mapViewModel.toggleOfflineSave(point),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
                 ],
               ],
@@ -233,44 +235,47 @@ class _OfflineHeaderSummary extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: AppSpacing.cardPadding,
         child: Row(
           children: <Widget>[
             Container(
-              width: 44,
-              height: 44,
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
                 color: AppColors.springSoft,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
               ),
               child: const Icon(
                 Icons.offline_pin_rounded,
                 color: AppColors.springPrimary,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text('Доступно без сети', style: textTheme.titleSmall),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: AppSpacing.xxs),
                   Text(
-                    'Карточки с микро-картой 2x2 км и GPS-компасом (Этап 6)',
+                    'Карточки с микро-картой 2×2\u00A0км и GPS\u2011компасом (Этап 6)',
                     style: textTheme.bodySmall,
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.xs),
             Semantics(
               label: 'Сохранено $savedCount из $limit карточек',
               excludeSemantics: true,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xxs,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceSecondary,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                 ),
                 child: Text(
                   '$savedCount / $limit',
@@ -313,7 +318,7 @@ class _SavedOfflinePointCard extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: AppSpacing.cardPadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
@@ -330,7 +335,7 @@ class _SavedOfflinePointCard extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(height: AppSpacing.xxs),
                       Text(point.title, style: textTheme.titleMedium),
                     ],
                   ),
@@ -345,7 +350,7 @@ class _SavedOfflinePointCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               '${point.lat.toStringAsFixed(5)}, ${point.lng.toStringAsFixed(5)}',
               style: AppTypography.tabularLabel(
@@ -353,22 +358,22 @@ class _SavedOfflinePointCard extends StatelessWidget {
                 color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
             Row(
               children: <Widget>[
                 Expanded(
                   child: FilledButton.icon(
                     onPressed: onOpenCompass,
                     style: FilledButton.styleFrom(backgroundColor: _accent),
-                    icon: const Icon(Icons.explore_rounded, size: 18),
+                    icon: const Icon(Icons.explore_rounded, size: 20),
                     label: const Text('Компас'),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: onOpenMap,
-                    icon: const Icon(Icons.map_outlined, size: 18),
+                    icon: const Icon(Icons.map_outlined, size: 20),
                     label: const Text('На карте'),
                   ),
                 ),
@@ -406,25 +411,28 @@ class _EmptyFeatureCard extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.lg,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Align(
               alignment: Alignment.centerLeft,
               child: Container(
-                width: 52,
-                height: 52,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: softBg,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                 ),
-                child: Icon(icon, color: accent, size: 28),
+                child: Icon(icon, color: accent, size: 24),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: AppSpacing.md),
             Text(title, style: textTheme.titleLarge),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               body,
               style: textTheme.bodyMedium?.copyWith(
@@ -432,10 +440,10 @@ class _EmptyFeatureCard extends StatelessWidget {
                 height: 1.45,
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: AppSpacing.lg),
             OutlinedButton.icon(
               onPressed: onPressed,
-              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+              icon: const Icon(Icons.arrow_forward_rounded, size: 20),
               label: Text(ctaLabel),
             ),
           ],

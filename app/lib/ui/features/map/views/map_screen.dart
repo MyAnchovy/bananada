@@ -1,6 +1,7 @@
 import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
+import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:bananada/ui/features/map/widgets/city_feed_sheet.dart';
 import 'package:bananada/ui/features/map/widgets/map_marker_pin.dart';
@@ -144,88 +145,97 @@ class _MapScreenState extends State<MapScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetContext) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.borderStrong,
-                  borderRadius: BorderRadius.circular(99),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.xl,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.borderStrong,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: <Widget>[
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppColors.spotSoft,
-                    borderRadius: BorderRadius.circular(12),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: AppColors.spotSoft,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    ),
+                    child: const Icon(
+                      Icons.add_location_alt_rounded,
+                      color: AppColors.spotPrimary,
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.add_location_alt_rounded,
-                    color: AppColors.spotPrimary,
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Добавить точку на карту',
+                          style: textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          'Мастер добавления готовится на Этапе 4',
+                          style: textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        'Добавить точку на карту',
-                        style: textTheme.titleLarge,
-                      ),
-                      Text(
-                        'Мастер добавления готовится на Этапе 4',
-                        style: textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const AddCategoryPreviewRow(
-              icon: Icons.emoji_food_beverage_rounded,
-              accent: AppColors.spotPrimary,
-              softBg: AppColors.spotSoft,
-              title: 'Место для чаепития',
-              subtitle:
-                  'Быстрый 15-секундный сценарий с нагревом и защитой от дублей 25 м.',
-            ),
-            const SizedBox(height: 10),
-            const AddCategoryPreviewRow(
-              icon: Icons.water_drop_rounded,
-              accent: AppColors.springPrimary,
-              softBg: AppColors.springSoft,
-              title: 'Родник и паспорт воды',
-              subtitle:
-                  'Опциональные замеры PPM/pH, вкус воды и отзывы по 9 категориям чая.',
-            ),
-            const SizedBox(height: 10),
-            const AddCategoryPreviewRow(
-              icon: Icons.inventory_2_rounded,
-              accent: AppColors.cachePrimary,
-              softBg: AppColors.cacheSoft,
-              title: 'Чайный тайник',
-              subtitle:
-                  'Доступен проверенным участникам после премодерации и чек-листа контейнера.',
-            ),
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: () => Navigator.of(sheetContext).pop(),
-              child: const Text('Понятно'),
-            ),
-          ],
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const AddCategoryPreviewRow(
+                icon: Icons.emoji_food_beverage_rounded,
+                accent: AppColors.spotPrimary,
+                softBg: AppColors.spotSoft,
+                title: 'Место для чаепития',
+                subtitle:
+                    'Быстрый 15-секундный сценарий с нагревом и защитой от дублей 25 м.',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              const AddCategoryPreviewRow(
+                icon: Icons.water_drop_rounded,
+                accent: AppColors.springPrimary,
+                softBg: AppColors.springSoft,
+                title: 'Родник и паспорт воды',
+                subtitle:
+                    'Опциональные замеры PPM/pH, вкус воды и отзывы по 9 категориям чая.',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              const AddCategoryPreviewRow(
+                icon: Icons.inventory_2_rounded,
+                accent: AppColors.cachePrimary,
+                softBg: AppColors.cacheSoft,
+                title: 'Чайный тайник',
+                subtitle:
+                    'Доступен проверенным участникам после премодерации и чек-листа контейнера.',
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              FilledButton(
+                onPressed: () => Navigator.of(sheetContext).pop(),
+                child: const Text('Понятно'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -373,61 +383,13 @@ class _MapScreenState extends State<MapScreen> {
                 ),
               ),
 
-              // Right-side outdoor controls (OSM layer toggle + Center)
+              // Bottom floating controls: left (attribution + «Лента») and
+              // right (OSM + Recenter centered over the 56dp FAB on a single axis).
               if (selected == null)
                 Positioned(
-                  right: 16,
-                  bottom: 92,
-                  child: FocusTraversalOrder(
-                    order: const NumericFocusOrder(3),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        MapControlButton(
-                          tooltip: vm.showOsmSprings
-                              ? 'Скрыть родники OSM без замеров'
-                              : 'Показать родники OSM без замеров',
-                          icon: vm.showOsmSprings
-                              ? Icons.layers_rounded
-                              : Icons.layers_outlined,
-                          isActive: vm.showOsmSprings,
-                          isToggle: true,
-                          activeColor: AppColors.springPrimary,
-                          onPressed: () {
-                            vm.toggleOsmSprings();
-                            ScaffoldMessenger.of(context)
-                              ..hideCurrentSnackBar()
-                              ..showSnackBar(
-                                SnackBar(
-                                  duration: const Duration(seconds: 2),
-                                  content: Text(
-                                    vm.showOsmSprings
-                                        ? 'Слой родников OSM включён'
-                                        : 'Сырые родники OSM скрыты',
-                                  ),
-                                ),
-                              );
-                          },
-                        ),
-                        const SizedBox(height: 10),
-                        MapControlButton(
-                          tooltip: 'Вернуться в центр карты',
-                          icon: Icons.my_location_rounded,
-                          isActive: false,
-                          activeColor: AppColors.spotPrimary,
-                          onPressed: vm.recenterMap,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-              // Bottom floating bar: attribution stacked cleanly above «Лента» + FAB «+»
-              if (selected == null)
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 12,
+                  left: AppSpacing.md,
+                  right: AppSpacing.md,
+                  bottom: AppSpacing.md,
                   child: FocusTraversalOrder(
                     order: const NumericFocusOrder(3),
                     child: Row(
@@ -441,13 +403,15 @@ class _MapScreenState extends State<MapScreen> {
                             children: <Widget>[
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
+                                  horizontal: AppSpacing.xs,
+                                  vertical: AppSpacing.xxs,
                                 ),
                                 decoration: BoxDecoration(
                                   color: AppColors.surfacePrimary
                                       .withValues(alpha: 0.92),
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(
+                                    AppSpacing.radiusSm,
+                                  ),
                                   border: Border.all(
                                     color: AppColors.borderSubtle,
                                   ),
@@ -463,7 +427,7 @@ class _MapScreenState extends State<MapScreen> {
                                       ),
                                 ),
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: AppSpacing.xs),
                               Semantics(
                                 button: true,
                                 child: Material(
@@ -487,22 +451,23 @@ class _MapScreenState extends State<MapScreen> {
                                     child: ConstrainedBox(
                                       constraints: const BoxConstraints(
                                         minHeight: 48,
-                                        minWidth: 110,
                                       ),
                                       child: Padding(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 12,
+                                          horizontal: AppSpacing.md,
+                                          vertical: AppSpacing.sm,
                                         ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
                                           children: <Widget>[
                                             const Icon(
                                               Icons.dynamic_feed_rounded,
                                               size: 20,
                                               color: AppColors.spotPrimary,
                                             ),
-                                            const SizedBox(width: 8),
+                                            const SizedBox(width: AppSpacing.xs),
                                             Flexible(
                                               child: Text(
                                                 'Лента',
@@ -521,22 +486,65 @@ class _MapScreenState extends State<MapScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 56,
-                          height: 56,
-                          child: FloatingActionButton(
-                            heroTag: 'map_add_point_fab',
-                            onPressed: _showStage4AddPreview,
-                            tooltip: 'Добавить точку',
-                            backgroundColor: AppColors.spotPrimary,
-                            foregroundColor: AppColors.surfacePrimary,
-                            elevation: 4,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
+                        const SizedBox(width: AppSpacing.sm),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: <Widget>[
+                            MapControlButton(
+                              tooltip: vm.showOsmSprings
+                                  ? 'Скрыть родники OSM без замеров'
+                                  : 'Показать родники OSM без замеров',
+                              icon: vm.showOsmSprings
+                                  ? Icons.layers_rounded
+                                  : Icons.layers_outlined,
+                              isActive: vm.showOsmSprings,
+                              isToggle: true,
+                              activeColor: AppColors.springPrimary,
+                              onPressed: () {
+                                vm.toggleOsmSprings();
+                                ScaffoldMessenger.of(context)
+                                  ..hideCurrentSnackBar()
+                                  ..showSnackBar(
+                                    SnackBar(
+                                      duration: const Duration(seconds: 2),
+                                      content: Text(
+                                        vm.showOsmSprings
+                                            ? 'Слой родников OSM включён'
+                                            : 'Сырые родники OSM скрыты',
+                                      ),
+                                    ),
+                                  );
+                              },
                             ),
-                            child: const Icon(Icons.add_rounded, size: 28),
-                          ),
+                            const SizedBox(height: AppSpacing.sm),
+                            MapControlButton(
+                              tooltip: 'Вернуться в центр карты',
+                              icon: Icons.my_location_rounded,
+                              isActive: false,
+                              activeColor: AppColors.spotPrimary,
+                              onPressed: vm.recenterMap,
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            SizedBox(
+                              width: 56,
+                              height: 56,
+                              child: FloatingActionButton(
+                                heroTag: 'map_add_point_fab',
+                                onPressed: _showStage4AddPreview,
+                                tooltip: 'Добавить точку',
+                                backgroundColor: AppColors.spotPrimary,
+                                foregroundColor: AppColors.surfacePrimary,
+                                elevation: 4,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppSpacing.radiusCard,
+                                  ),
+                                ),
+                                child: const Icon(Icons.add_rounded, size: 28),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

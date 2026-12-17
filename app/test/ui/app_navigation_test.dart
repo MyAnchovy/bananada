@@ -76,14 +76,17 @@ void main() {
     await tester.tap(find.text('Офлайн'));
     await tester.pumpAndSettle();
     expect(find.text('Офлайн и сохранённое'), findsOneWidget);
-    expect(find.text('Микро-карты 2x2 км и GPS-компас'), findsOneWidget);
+    expect(
+      find.text('Микро-карты 2×2\u00A0км и\u00A0GPS\u2011компас'),
+      findsOneWidget,
+    );
 
     // Navigate to Tab 3: О проекте.
     await tester.tap(find.text('О проекте'));
     await tester.pumpAndSettle();
     expect(find.text('Бананада'), findsOneWidget);
     expect(find.text('Легенда «Басё-ан»'), findsOneWidget);
-    expect(find.text('Точки, одобренные Восьмой чашей'), findsOneWidget);
+    expect(find.text('Одобрено «Восьмой\u00A0чашей»'), findsOneWidget);
 
     // Expand the legend of «Басё-ан» and verify Chinese & Japanese origin text.
     await tester.tap(find.text('Легенда «Басё-ан»'));
@@ -102,7 +105,7 @@ void main() {
       scrollable: aboutScrollable,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Создано проектом «Восьмая чаша»'), findsOneWidget);
+    expect(find.text('Создано проектом «Восьмая\u00A0чаша»'), findsOneWidget);
     expect(find.text('Telegram-канал «Восьмая чаша»'), findsOneWidget);
     expect(find.text('Сайт проекта 8cha.tilda.ws'), findsOneWidget);
 
@@ -135,7 +138,7 @@ void main() {
     await tester.tap(find.text('О проекте'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Точки, одобренные Восьмой чашей'));
+    await tester.tap(find.text('Одобрено «Восьмой\u00A0чашей»'));
     await tester.pumpAndSettle();
 
     // Back on map with only 2 verified_by_8cha markers visible.

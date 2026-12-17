@@ -1,5 +1,6 @@
 import 'package:bananada/data/repositories/map_repository.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
+import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,13 +37,13 @@ class MapSearchCapsule extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 52),
         child: Row(
           children: <Widget>[
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpacing.md),
             const Icon(
               Icons.search_rounded,
               size: 22,
               color: AppColors.textSecondary,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Semantics(
                 label: 'Поиск по карте',
@@ -58,7 +59,9 @@ class MapSearchCapsule extends StatelessWidget {
                         ),
                     border: InputBorder.none,
                     isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: AppSpacing.sm,
+                    ),
                   ),
                 ),
               ),
@@ -93,6 +96,7 @@ class MapSearchCapsule extends StatelessWidget {
                         color: AppColors.textSecondary,
                       ),
               ),
+            const SizedBox(width: AppSpacing.xxs),
           ],
         ),
       ),
@@ -170,9 +174,15 @@ class MapFilterChipButton extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: EdgeInsets.fromLTRB(
+                _icon != null ? AppSpacing.sm : AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.md,
+                AppSpacing.sm,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   if (_icon != null) ...<Widget>[
                     Icon(
@@ -182,7 +192,7 @@ class MapFilterChipButton extends StatelessWidget {
                           ? AppColors.surfacePrimary
                           : _inactiveIconColor,
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: AppSpacing.xs),
                   ],
                   Text(
                     filter.label,
@@ -222,10 +232,15 @@ class MapStatusBanner extends StatelessWidget {
         container: true,
         liveRegion: true,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            AppSpacing.xxs,
+            AppSpacing.xxs,
+            AppSpacing.xxs,
+          ),
           decoration: BoxDecoration(
             color: AppColors.surfacePrimary,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
             border: Border.all(color: AppColors.borderSubtle),
           ),
           child: Row(
@@ -236,7 +251,7 @@ class MapStatusBanner extends StatelessWidget {
                 size: 18,
                 color: AppColors.textSecondary,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
               Flexible(
                 child: Text(
                   'По фильтру точек не найдено',
@@ -246,12 +261,12 @@ class MapStatusBanner extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: AppSpacing.xxs),
               TextButton(
                 onPressed: onResetFilter,
                 style: TextButton.styleFrom(
                   minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
                   tapTargetSize: MaterialTapTargetSize.padded,
                 ),
                 child: const Text('Сбросить'),
@@ -268,10 +283,13 @@ class MapStatusBanner extends StatelessWidget {
 
     final isEmptyCloud = connectionStatus == MapConnectionStatus.demoEmptyDb;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: AppColors.offlineBarBg.withValues(alpha: 0.90),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -280,10 +298,10 @@ class MapStatusBanner extends StatelessWidget {
             isEmptyCloud
                 ? Icons.cloud_done_rounded
                 : Icons.offline_bolt_rounded,
-            size: 15,
+            size: 16,
             color: AppColors.eighthCupSoft,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: AppSpacing.xs),
           Flexible(
             child: Text(
               isEmptyCloud
@@ -384,10 +402,10 @@ class AddCategoryPreviewRow extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
         color: AppColors.bgCanvas,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
         border: Border.all(color: AppColors.borderSubtle),
       ),
       child: Row(
@@ -398,17 +416,17 @@ class AddCategoryPreviewRow extends StatelessWidget {
             height: 40,
             decoration: BoxDecoration(
               color: softBg,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
             ),
             child: Icon(icon, color: accent, size: 20),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(title, style: textTheme.titleSmall),
-                const SizedBox(height: 2),
+                const SizedBox(height: AppSpacing.xxs),
                 Text(subtitle, style: textTheme.bodySmall),
               ],
             ),

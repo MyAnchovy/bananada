@@ -1,5 +1,6 @@
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
+import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Emergency safety screen (`S04B`) for suspicious or unsafe objects near a
@@ -60,11 +61,11 @@ class _EmergencyCacheAlertDialogState extends State<EmergencyCacheAlertDialog> {
     final textTheme = Theme.of(context).textTheme;
 
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      insetPadding: AppSpacing.dialogInset,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(22),
+          padding: AppSpacing.dialogPadding,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,8 +73,8 @@ class _EmergencyCacheAlertDialogState extends State<EmergencyCacheAlertDialog> {
               Row(
                 children: <Widget>[
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: 48,
+                    height: 48,
                     decoration: const BoxDecoration(
                       color: AppColors.dangerSoft,
                       shape: BoxShape.circle,
@@ -84,7 +85,7 @@ class _EmergencyCacheAlertDialogState extends State<EmergencyCacheAlertDialog> {
                       size: 26,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Semantics(
                       header: true,
@@ -98,12 +99,12 @@ class _EmergencyCacheAlertDialogState extends State<EmergencyCacheAlertDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.md),
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: AppSpacing.cardPadding,
                 decoration: BoxDecoration(
                   color: AppColors.dangerSoft,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                   border: Border.all(
                     color: AppColors.danger.withValues(alpha: 0.35),
                   ),
@@ -119,7 +120,7 @@ class _EmergencyCacheAlertDialogState extends State<EmergencyCacheAlertDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: _detailsController,
                 maxLines: 2,

@@ -1,6 +1,7 @@
 import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/data/repositories/map_repository.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
+import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/widgets/welcome_legend_dialog.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,42 +21,50 @@ class ProfileScreen extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetContext) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.borderStrong,
-                  borderRadius: BorderRadius.circular(99),
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.xl,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.borderStrong,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              methodLabel,
-              style: Theme.of(sheetContext).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Быстрый вход без пароля (Telegram-бот и 6-значный Email OTP) '
-              'подключается на Этапе 6. В гостевом режиме уже доступны карта, '
-              'поиск, фильтры, маршруты и экстренная кнопка безопасности.',
-              style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
-                    height: 1.45,
-                  ),
-            ),
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: () => Navigator.of(sheetContext).pop(),
-              child: const Text('Понятно'),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                methodLabel,
+                style: Theme.of(sheetContext).textTheme.titleLarge,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Быстрый вход без пароля (Telegram-бот и 6-значный Email OTP) '
+                'подключается на Этапе 6. В гостевом режиме уже доступны карта, '
+                'поиск, фильтры, маршруты и экстренная кнопка безопасности.',
+                style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
+                      height: 1.45,
+                    ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              FilledButton(
+                onPressed: () => Navigator.of(sheetContext).pop(),
+                child: const Text('Понятно'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -81,40 +90,40 @@ class ProfileScreen extends StatelessWidget {
         listenable: mapViewModel,
         builder: (context, _) {
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            padding: AppSpacing.screenListPadding,
             children: <Widget>[
               // Guest header & Stage 6 quick sign-in buttons
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(18),
+                  padding: AppSpacing.cardPadding,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
                       Row(
                         children: <Widget>[
                           Container(
-                            width: 52,
-                            height: 52,
+                            width: 48,
+                            height: 48,
                             decoration: const BoxDecoration(
                               color: AppColors.spotSoft,
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(
                               Icons.person_rounded,
-                              size: 28,
+                              size: 24,
                               color: AppColors.spotPrimary,
                             ),
                           ),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
                                 Text('Гость Бананады', style: textTheme.titleLarge),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: AppSpacing.xxs),
                                 Text(
-                                  'Войдите, чтобы добавлять точки, замеры воды и '
-                                  'отмечать находки тайников.',
+                                  'Войдите, чтобы добавлять точки, замеры воды '
+                                  'и\u00A0отмечать находки тайников.',
                                   style: textTheme.bodySmall,
                                 ),
                               ],
@@ -122,34 +131,34 @@ class ProfileScreen extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.md),
                       FilledButton.icon(
                         onPressed: () => _showStage6AuthInfo(
                           context,
                           'Вход через Telegram',
                         ),
-                        icon: const Icon(Icons.send_rounded, size: 19),
+                        icon: const Icon(Icons.send_rounded, size: 20),
                         label: const Text('Войти через Telegram'),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: AppSpacing.sm),
                       OutlinedButton.icon(
                         onPressed: () => _showStage6AuthInfo(
                           context,
                           'Вход по Email (код OTP)',
                         ),
-                        icon: const Icon(Icons.mail_outline_rounded, size: 19),
+                        icon: const Icon(Icons.mail_outline_rounded, size: 20),
                         label: const Text('Войти по Email (код)'),
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.sm),
 
-              // Trust levels guide
+              // Trust levels guide (unified 24dp + 12dp = 36dp text rail)
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: AppSpacing.cardPadding,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
@@ -157,9 +166,10 @@ class ProfileScreen extends StatelessWidget {
                         children: <Widget>[
                           const Icon(
                             Icons.workspace_premium_outlined,
+                            size: 24,
                             color: AppColors.eighthCupText,
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: AppSpacing.sm),
                           Expanded(
                             child: Text(
                               'Уровни доверия сообщества',
@@ -168,44 +178,48 @@ class ProfileScreen extends StatelessWidget {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.md),
                       const _TrustLevelRow(
                         icon: Icons.eco_outlined,
                         color: AppColors.springPrimary,
                         title: 'Новичок',
                         subtitle:
-                            'Добавляет места и родники, делится замерами PPM/pH '
-                            'и чайными отзывами. Действует мягкий антиспам-лимит.',
+                            'Добавляет места и\u00A0родники, делится замерами '
+                            'PPM/pH и\u00A0чайными отзывами. Действует мягкий антиспам-лимит.',
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: AppSpacing.sm),
                       const _TrustLevelRow(
                         icon: Icons.verified_user_outlined,
                         color: AppColors.cachePrimary,
                         title: 'Проверенный',
                         subtitle:
                             'Открывается после подтверждённых вкладов. Доступно '
-                            'создание чайных тайников с премодерацией.',
+                            'создание чайных тайников с\u00A0премодерацией.',
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: AppSpacing.sm),
                       const _TrustLevelRow(
                         icon: Icons.shield_rounded,
                         color: AppColors.eighthCupText,
                         title: 'Хранитель',
                         subtitle:
                             'Помогает проверять новые тайники, следит за чистотой '
-                            'данных по родникам и бережёт атмосферу карты.',
+                            'данных по родникам и\u00A0бережёт атмосферу карты.',
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.sm),
 
-              // Settings & app status
+              // Settings & app status (uniform 16dp horizontal inset & aligned trailing edge)
               Card(
                 child: Column(
                   children: <Widget>[
                     SwitchListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xs,
+                      ),
                       value: mapViewModel.showOsmSprings,
                       onChanged: (_) => mapViewModel.toggleOsmSprings(),
                       activeThumbColor: AppColors.springPrimary,
@@ -218,13 +232,17 @@ class ProfileScreen extends StatelessWidget {
                         style: textTheme.titleSmall,
                       ),
                       subtitle: Text(
-                        'Источники без замеров сообщества отображаются тихой каплей.',
+                        'Источники без замеров сообщества отображаются тихой\u00A0каплей.',
                         style: textTheme.bodySmall,
                       ),
                     ),
                     const Divider(),
                     ListTile(
-                      minVerticalPadding: 12,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xxs,
+                      ),
+                      minVerticalPadding: AppSpacing.xs,
                       leading: const Icon(
                         Icons.auto_stories_outlined,
                         color: AppColors.eighthCupText,
@@ -241,7 +259,11 @@ class ProfileScreen extends StatelessWidget {
                     ),
                     const Divider(),
                     ListTile(
-                      minVerticalPadding: 12,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xxs,
+                      ),
+                      minVerticalPadding: AppSpacing.xs,
                       leading: const Icon(
                         Icons.cloud_outlined,
                         color: AppColors.textSecondary,
@@ -287,14 +309,20 @@ class _TrustLevelRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Icon(icon, size: 20, color: color),
-        const SizedBox(width: 10),
+        SizedBox(
+          width: 24,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 20, color: color),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(title, style: textTheme.titleSmall),
-              const SizedBox(height: 2),
+              const SizedBox(height: AppSpacing.xxs),
               Text(
                 subtitle,
                 style: textTheme.bodySmall?.copyWith(

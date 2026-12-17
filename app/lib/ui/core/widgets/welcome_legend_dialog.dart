@@ -1,5 +1,6 @@
 import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
+import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,11 +44,11 @@ class WelcomeLegendDialog extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      insetPadding: AppSpacing.dialogInset,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: AppSpacing.dialogPadding,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -80,18 +81,18 @@ class WelcomeLegendDialog extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Карта тихих чайных мест, родников и тайников',
+                'Карта чайных мест, родников и\u00A0тайников',
                 textAlign: TextAlign.center,
                 style: textTheme.bodyMedium?.copyWith(
                   color: AppColors.textSecondary,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: AppSpacing.lg),
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: AppSpacing.cardPadding,
                 decoration: BoxDecoration(
                   color: AppColors.bgCanvas,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
                   border: Border.all(color: AppColors.borderSubtle),
                 ),
                 child: Column(
@@ -101,10 +102,10 @@ class WelcomeLegendDialog extends StatelessWidget {
                       children: <Widget>[
                         const Icon(
                           Icons.auto_stories_rounded,
-                          size: 18,
+                          size: 20,
                           color: AppColors.eighthCupText,
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppSpacing.xs),
                         Expanded(
                           child: Text(
                             'Легенда имени: Басё-ан',
@@ -115,22 +116,36 @@ class WelcomeLegendDialog extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'В старом Китае монах и каллиграф Хуайсу высаживал вокруг кельи '
-                      'деревья бацзяо и писал тушью на их широких зелёных листьях. '
-                      'Спустя века поэт Мацуо Басё посадил такой же росток у своей '
-                      'тихой обители Басё-ан: места для странствий, чая и живой воды.',
+                      'В VIII веке китайский монах и мастер каллиграфии Хуайсу '
+                      'посадил вокруг своей кельи рощу деревьев бацзяо и '
+                      'упражнялся в письме прямо на их широких зелёных листьях. '
+                      'Так бацзяо стал знаком живого творчества, открытости и '
+                      'красоты без лишнего пафоса.',
                       style: textTheme.bodyMedium?.copyWith(
                         color: AppColors.textPrimary,
                         height: 1.45,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Text(
-                      '«Бананада» от проекта «Восьмая чаша» продолжает этот путь: '
-                      'здесь собирают проверенные родники с замерами воды, спокойные '
-                      'точки для чаепитий и бережные чайные тайники.',
+                      'Спустя века поэт-странник Мацуо Басё посадил подаренный '
+                      'учеником росток у своего домика на берегу реки и назвал '
+                      'это место Басё-ан. Под шум дождя по широким листьям там '
+                      'собирались друзья, кипятили воду, пили чай и делились '
+                      'историями из дорог.',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textPrimary,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      '«Бананада» от проекта «Восьмая\u00A0чаша» несёт дух этого '
+                      'сада в современные маршруты: здесь собирают разные места '
+                      'для чаепитий на природе и в городе, живые родники с '
+                      'замерами воды и чайные тайники на память о дороге.',
                       style: textTheme.bodyMedium?.copyWith(
                         color: AppColors.textSecondary,
                         height: 1.45,
@@ -139,7 +154,7 @@ class WelcomeLegendDialog extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: AppSpacing.lg),
               FilledButton.icon(
                 onPressed: () => Navigator.of(context).pop(),
                 icon: const Icon(Icons.explore_rounded, size: 20),
