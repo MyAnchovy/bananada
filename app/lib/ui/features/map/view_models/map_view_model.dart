@@ -8,7 +8,7 @@ import 'package:latlong2/latlong.dart';
 /// Quick filter chips rendered on top of the main map screen.
 enum MapFilter {
   all('Все'),
-  only8Cha('Проверено 8Ч'),
+  only8Cha('Одобрено'),
   springs('Родники'),
   spots('Места'),
   caches('Тайники');
@@ -223,7 +223,7 @@ class MapViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Activates the «Проверено 8Ч» editorial filter and clears search text.
+  /// Activates the «Одобрено» editorial filter and clears search text.
   void showOnly8ChaPoints() {
     _activeFilter = MapFilter.only8Cha;
     _searchQuery = '';

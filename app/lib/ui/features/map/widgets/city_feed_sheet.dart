@@ -221,7 +221,7 @@ class _FeedPointTile extends StatelessWidget {
                             Icons.verified_rounded,
                             size: 16,
                             color: AppColors.eighthCupText,
-                            semanticLabel: 'Проверено Восьмой чашей',
+                            semanticLabel: 'Одобрено Восьмой чашей',
                           ),
                         ],
                       ],

@@ -260,7 +260,7 @@ class _AboutScreenState extends State<AboutScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
                                 Text(
-                                  'Точки, проверенные Восьмой чашей',
+                                  'Точки, одобренные Восьмой чашей',
                                   style: textTheme.titleMedium?.copyWith(
                                     color: AppColors.eighthCupText,
                                   ),

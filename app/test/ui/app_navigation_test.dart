@@ -67,8 +67,9 @@ void main() {
     expect(find.text('О проекте'), findsOneWidget);
     expect(find.text('Профиль'), findsOneWidget);
 
-    // Map screen filter chips & feed pill are visible.
-    expect(find.text('Проверено 8Ч'), findsOneWidget);
+    // Map screen filter chips & feed pill are visible (no ambiguous «8Ч» text).
+    expect(find.text('Одобрено'), findsOneWidget);
+    expect(find.textContaining('8Ч'), findsNothing);
     expect(find.text('Лента'), findsOneWidget);
 
     // Navigate to Tab 2: Офлайн.
@@ -82,7 +83,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Бананада'), findsOneWidget);
     expect(find.text('Легенда «Басё-ан»'), findsOneWidget);
-    expect(find.text('Точки, проверенные Восьмой чашей'), findsOneWidget);
+    expect(find.text('Точки, одобренные Восьмой чашей'), findsOneWidget);
 
     // Expand the legend of «Басё-ан» and verify Chinese & Japanese origin text.
     await tester.tap(find.text('Легенда «Басё-ан»'));
@@ -134,7 +135,7 @@ void main() {
     await tester.tap(find.text('О проекте'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Точки, проверенные Восьмой чашей'));
+    await tester.tap(find.text('Точки, одобренные Восьмой чашей'));
     await tester.pumpAndSettle();
 
     // Back on map with only 2 verified_by_8cha markers visible.
@@ -209,20 +210,24 @@ void main() {
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
 
-      // Check all 4 tabs render cleanly at 360dp width & 1.5x font scale.
+      // Check all 4 tabs render cleanly at 360dp width & 1.5x font scale
+      // AND verify WCAG AA text contrast across all text surfaces.
       await tester.tap(find.text('Офлайн'));
       await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
 
       await tester.tap(find.text('О проекте'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Легенда «Басё-ан»'));
       await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
 
       await tester.tap(find.text('Профиль'));
       await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
 
       // Return to map and open cache preview sheet at 1.5x scale.
       await tester.tap(find.text('Карта'));

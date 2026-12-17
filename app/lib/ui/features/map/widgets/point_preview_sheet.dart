@@ -152,7 +152,7 @@ class PointPreviewSheet extends StatelessWidget {
                         if (point.isVerifiedBy8Cha)
                           const _PillBadge(
                             icon: Icons.verified_rounded,
-                            label: 'Проверено Восьмой чашей',
+                            label: 'Одобрено Восьмой чашей',
                             background: AppColors.eighthCupSoft,
                             foreground: AppColors.eighthCupText,
                           ),

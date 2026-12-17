@@ -26,6 +26,12 @@ build/
 *.g.dart
 *.freezed.dart
 
+# Build & Distribution Binaries
+releases/*.apk
+releases/*.aab
+*.apk
+*.aab
+
 # Android & iOS build caches
 android/.gradle/
 android/local.properties

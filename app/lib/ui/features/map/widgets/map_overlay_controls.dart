@@ -138,7 +138,7 @@ class MapFilterChipButton extends StatelessWidget {
       };
 
   String get _semanticLabel => switch (filter) {
-        MapFilter.only8Cha => 'Фильтр: Проверено Восьмой чашей',
+        MapFilter.only8Cha => 'Фильтр: Одобрено Восьмой чашей',
         _ => 'Фильтр: ${filter.label}',
       };
 

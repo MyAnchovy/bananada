@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.305"
+        android:scaleY="0.305"
+        android:translateX="17.4"
+        android:translateY="17.4">
+        <!-- Rising warm tea steam -->
+        <path
+            android:fillAlpha="0.95"
+            android:fillColor="#FFFAF5EB"
+            android:pathData="M135,53 C129,41 149,34 144,19 C156,26 154,41 141,53 Z" />
+        <!-- Mossy hill bank -->
+        <path
+            android:fillColor="#FF2A5448"
+            android:pathData="M36,198 Q120,182 204,198 Q120,193 36,198 Z" />
+        <!-- Turquoise spring stream -->
+        <path
+            android:pathData="M62,213 Q116,200 176,214"
+            android:strokeColor="#FF189AB4"
+            android:strokeLineCap="round"
+            android:strokeWidth="6.5" />
+        <path
+            android:pathData="M84,223 Q124,216 158,222"
+            android:strokeAlpha="0.55"
+            android:strokeColor="#FF189AB4"
+            android:strokeLineCap="round"
+            android:strokeWidth="3.0" />
+        <!-- Main golden banana-hut body -->
+        <path android:pathData="M133,58 C126,98 104,148 52,174 C48,176 50,183 56,186 C112,209 182,184 184,123 C185,88 164,68 145,59 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="204"
+                    android:endY="204"
+                    android:startX="60"
+                    android:startY="36"
+                    android:type="linear">
+                    <item
+                        android:color="#FFFFE055"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#FFF7C41D"
+                        android:offset="0.5" />
+                    <item
+                        android:color="#FFD9910F"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Banana curvature shading -->
+        <path
+            android:fillAlpha="0.28"
+            android:fillColor="#FFC97F0A"
+            android:pathData="M145,59 C164,68 185,88 184,123 C182,184 112,209 56,186 C118,194 166,168 168,119 C169,91 156,71 142,61 Z" />
+        <!-- Specular rim highlight -->
+        <path
+            android:pathData="M132,68 C124,106 104,146 61,174"
+            android:strokeAlpha="0.65"
+            android:strokeColor="#FFFFF199"
+            android:strokeLineCap="round"
+            android:strokeWidth="3.5" />
+        <!-- Stem chimney & tip -->
+        <path
+            android:fillColor="#FF8A5114"
+            android:pathData="M130,58 L134,49 L147,52 L145,60 Z" />
+        <group
+            android:pivotX="140.5"
+            android:pivotY="50.5"
+            android:rotation="14">
+            <path
+                android:fillColor="#FF522C0B"
+                android:pathData="M134,50.5 A6.5,2.6 0 1,0 147,50.5 A6.5,2.6 0 1,0 134,50.5 Z" />
+        </group>
+        <path
+            android:fillColor="#FF5E330D"
+            android:pathData="M52,174 C47,177 48,183 55,186 L60,180 Z" />
+        <!-- Warm lantern window glow -->
+        <path android:pathData="M118,116 A24,24 0 1,0 166,116 A24,24 0 1,0 118,116 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="142"
+                    android:centerY="116"
+                    android:gradientRadius="24"
+                    android:type="radial">
+                    <item
+                        android:color="#E6FFF5C0"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#00F59E0B"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Round wooden window -->
+        <path
+            android:fillColor="#FFFFF4C2"
+            android:pathData="M128.5,116 A13.5,13.5 0 1,0 155.5,116 A13.5,13.5 0 1,0 128.5,116 Z"
+            android:strokeColor="#FF6B341E"
+            android:strokeWidth="4.5" />
+        <path
+            android:pathData="M134,111 A9,9 0 0,1 145,106"
+            android:strokeAlpha="0.7"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="2.0" />
+        <!-- Arched wooden tea-hut door -->
+        <path
+            android:fillColor="#FF5A2816"
+            android:pathData="M117,195 L117,161 A18,18 0 0,1 153,161 L153,195 Z" />
+        <path
+            android:fillColor="#FF8C4426"
+            android:pathData="M121,194 L121,162 A14,14 0 0,1 149,162 L149,194 Z" />
+        <path
+            android:pathData="M130,150 L130,194"
+            android:strokeColor="#FF662E18"
+            android:strokeWidth="1.6" />
+        <path
+            android:pathData="M140,150 L140,194"
+            android:strokeColor="#FF662E18"
+            android:strokeWidth="1.6" />
+        <!-- Brass door handle -->
+        <path
+            android:fillColor="#FFF7C927"
+            android:pathData="M140.9,175 A2.6,2.6 0 1,0 146.1,175 A2.6,2.6 0 1,0 140.9,175 Z" />
+        <!-- Wooden doorstep -->
+        <path
+            android:fillColor="#FF4B2212"
+            android:pathData="M114,193 L156,193 A3,3 0 0,1 159,196 A3,3 0 0,1 156,199 L114,199 A3,3 0 0,1 111,196 A3,3 0 0,1 114,193 Z" />
+        <!-- Green banana leaf awning -->
+        <path
+            android:fillColor="#FF1F7A5B"
+            android:pathData="M107,159 C117,140 144,136 164,152 C148,154 126,154 107,159 Z" />
+        <path
+            android:pathData="M112,156 C127,146 146,146 160,151"
+            android:strokeAlpha="0.7"
+            android:strokeColor="#FF6CD3AD"
+            android:strokeLineCap="round"
+            android:strokeWidth="1.8" />
+    </group>
+</vector>
