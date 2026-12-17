@@ -1,0 +1,7 @@
+<svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- 4G: Minimalist Torii gate (Keeper / Guardian of tea spots & springs) -->
+  <path d="M3.5 6.4C7.8 7.6 16.2 7.6 20.5 6.4" stroke="#000000" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M5.2 10.6H18.8" stroke="#000000" stroke-width="1.85" stroke-linecap="round"/>
+  <path d="M7.8 7.3V20M16.2 7.3V20" stroke="#000000" stroke-width="1.95" stroke-linecap="round"/>
+  <path d="M12 7.4V10.6" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

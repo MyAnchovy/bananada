@@ -2,6 +2,7 @@ import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/data/repositories/map_repository.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
+import 'package:bananada/ui/core/widgets/nav_icon.dart';
 import 'package:bananada/ui/core/widgets/welcome_legend_dialog.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:material_ui/material_ui.dart';
@@ -108,9 +109,10 @@ class ProfileScreen extends StatelessWidget {
                               color: AppColors.spotSoft,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(
-                              Icons.person_rounded,
-                              size: 24,
+                            alignment: Alignment.center,
+                            child: const NavSvgIcon(
+                              assetPath: 'assets/icons/nav_profile_outline.svg',
+                              size: 26,
                               color: AppColors.spotPrimary,
                             ),
                           ),
@@ -180,7 +182,7 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       const _TrustLevelRow(
-                        icon: Icons.eco_outlined,
+                        svgAssetPath: 'assets/icons/trust_newcomer.svg',
                         color: AppColors.springPrimary,
                         title: 'Новичок',
                         subtitle:
@@ -189,7 +191,7 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       const _TrustLevelRow(
-                        icon: Icons.verified_user_outlined,
+                        svgAssetPath: 'assets/icons/trust_verified.svg',
                         color: AppColors.cachePrimary,
                         title: 'Проверенный',
                         subtitle:
@@ -198,7 +200,7 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       const _TrustLevelRow(
-                        icon: Icons.shield_rounded,
+                        svgAssetPath: 'assets/icons/trust_keeper.svg',
                         color: AppColors.eighthCupText,
                         title: 'Хранитель',
                         subtitle:
@@ -291,13 +293,13 @@ class ProfileScreen extends StatelessWidget {
 
 class _TrustLevelRow extends StatelessWidget {
   const _TrustLevelRow({
-    required this.icon,
+    required this.svgAssetPath,
     required this.color,
     required this.title,
     required this.subtitle,
   });
 
-  final IconData icon;
+  final String svgAssetPath;
   final Color color;
   final String title;
   final String subtitle;
@@ -313,7 +315,11 @@ class _TrustLevelRow extends StatelessWidget {
           width: 24,
           child: Padding(
             padding: const EdgeInsets.only(top: 1),
-            child: Icon(icon, size: 20, color: color),
+            child: NavSvgIcon(
+              assetPath: svgAssetPath,
+              size: 22,
+              color: color,
+            ),
           ),
         ),
         const SizedBox(width: AppSpacing.sm),
