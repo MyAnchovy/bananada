@@ -1,5 +1,6 @@
 import 'package:bananada/data/repositories/point_repository.dart';
 import 'package:bananada/data/services/photo_upload_service.dart';
+import 'package:bananada/data/services/telegram_notify_service.dart';
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/domain/models/point_detail.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
@@ -14,7 +15,9 @@ import 'package:bananada/ui/features/point_detail/view_models/point_detail_view_
 import 'package:bananada/ui/features/point_detail/widgets/add_checkin_sheet.dart';
 import 'package:bananada/ui/features/point_detail/widgets/add_measurement_sheet.dart';
 import 'package:bananada/ui/features/point_detail/widgets/add_tea_review_sheet.dart';
+import 'package:bananada/ui/features/point_detail/widgets/cache_detail_section.dart';
 import 'package:bananada/ui/features/point_detail/widgets/comments_section.dart';
+import 'package:bananada/ui/features/point_detail/widgets/log_cache_find_sheet.dart';
 import 'package:bananada/ui/features/point_detail/widgets/photo_gallery_section.dart';
 import 'package:bananada/ui/features/point_detail/widgets/spot_checkins_section.dart';
 import 'package:bananada/ui/features/point_detail/widgets/spring_water_passport_section.dart';
@@ -31,6 +34,7 @@ class PointDetailScreen extends StatefulWidget {
     required this.authViewModel,
     required this.pointRepository,
     required this.photoUploadService,
+    this.telegramNotifyService,
     this.initialPoint,
     super.key,
   });
@@ -41,6 +45,7 @@ class PointDetailScreen extends StatefulWidget {
   final AuthViewModel authViewModel;
   final PointRepository pointRepository;
   final PhotoUploadService photoUploadService;
+  final TelegramNotifyService? telegramNotifyService;
 
   @override
   State<PointDetailScreen> createState() => _PointDetailScreenState();
@@ -313,6 +318,71 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
     }
   }
 
+  Future<void> _handleLogCacheFind(PointDetail detail) async {
+    final authed = await AuthEmailOtpSheet.ensureAuthenticated(
+      context,
+      authViewModel: widget.authViewModel,
+      reasonText: 'Войдите, чтобы оставить отметку о поиске тайника.',
+    );
+    if (!authed || !mounted) {
+      return;
+    }
+
+    final draft = await LogCacheFindSheet.show(
+      context,
+      cacheMode: detail.teaCache?.cacheMode ??
+          detail.point.cacheMode ??
+          CacheMode.exchange,
+      photoUploadService: widget.photoUploadService,
+      accessToken: widget.authViewModel.accessToken,
+    );
+    if (draft == null || !mounted) {
+      return;
+    }
+
+    final outcome = await _viewModel.addCacheFind(
+      actionType: draft.actionType,
+      note: draft.note,
+      photo: draft.photo,
+    );
+    if (outcome.error != null) {
+      _showSnack(outcome.error!);
+      return;
+    }
+
+    if (outcome.findId != null && outcome.findId!.isNotEmpty) {
+      final tg = widget.telegramNotifyService ?? DefaultTelegramNotifyService();
+      await tg.notifyCacheFound(
+        findId: outcome.findId!,
+        accessToken: widget.authViewModel.accessToken,
+      );
+    }
+
+    final updated = _viewModel.detail?.point;
+    if (updated != null && !updated.isDemo) {
+      widget.mapViewModel.insertOrUpdateLocalPoint(updated);
+    }
+    _showSnack('Отметка о поиске сохранена!');
+  }
+
+  Future<void> _handleToggle8ChaVerified(bool verified) async {
+    final err = await _viewModel.toggle8ChaVerified(verified);
+    if (!mounted) return;
+    if (err != null) {
+      _showSnack(err);
+      return;
+    }
+    final updated = _viewModel.detail?.point;
+    if (updated != null && !updated.isDemo) {
+      widget.mapViewModel.insertOrUpdateLocalPoint(updated);
+    }
+    _showSnack(
+      verified
+          ? 'Выдан статус «Одобрено Восьмой\u00A0чашей»!'
+          : 'Статус «Одобрено Восьмой\u00A0чашей» снят.',
+    );
+  }
+
   Future<void> _copyCoords(MapPoint point) async {
     final formatted =
         '${point.lat.toStringAsFixed(5)}, ${point.lng.toStringAsFixed(5)}';
@@ -334,6 +404,7 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
         final trust = widget.authViewModel.profile?.trustLevel;
         final isModerator =
             trust == TrustLevel.keeper || trust == TrustLevel.admin;
+        final isAdmin = trust == TrustLevel.admin;
         final canEditPoint = detail != null &&
             !detail.point.isDemo &&
             (detail.point.category == PointCategory.spot ||
@@ -371,7 +442,12 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
                 ),
             ],
           ),
-          body: _buildBody(context, detail, isModerator: isModerator),
+          body: _buildBody(
+            context,
+            detail,
+            isModerator: isModerator,
+            isAdmin: isAdmin,
+          ),
         );
       },
     );
@@ -381,6 +457,7 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
     BuildContext context,
     PointDetail? detail, {
     required bool isModerator,
+    required bool isAdmin,
   }) {
     final textTheme = Theme.of(context).textTheme;
 
@@ -663,6 +740,36 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
 
+          // Admin-only exclusive «Одобрено Восьмой чашей» editorial toggle
+          if (isAdmin && !point.isDemo && !point.isPrivate) ...<Widget>[
+            Card(
+              color: AppColors.eighthCupSoft.withValues(alpha: 0.7),
+              child: SwitchListTile(
+                value: point.isVerifiedBy8Cha,
+                onChanged: _viewModel.isMutating
+                    ? null
+                    : _handleToggle8ChaVerified,
+                activeThumbColor: AppColors.surfacePrimary,
+                activeTrackColor: AppColors.eighthCupText,
+                secondary: const Icon(
+                  Icons.verified_rounded,
+                  color: AppColors.eighthCupText,
+                ),
+                title: Text(
+                  'Одобрено Восьмой\u00A0чашей',
+                  style: textTheme.titleSmall?.copyWith(
+                    color: AppColors.eighthCupText,
+                  ),
+                ),
+                subtitle: Text(
+                  'Выделяет точку золотой рамкой и значком «8» на карте.',
+                  style: textTheme.bodySmall,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+
           // Category-specific main section
           if (point.category == PointCategory.spot ||
               point.category == PointCategory.teahouse)
@@ -701,7 +808,35 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
             ),
 
           if (point.category == PointCategory.cache)
-            _buildCacheDetailCard(context, detail),
+            CacheDetailSection(
+              point: point,
+              cache: detail.teaCache,
+              finds: detail.cacheFinds,
+              isDemoPoint: point.isDemo,
+              isMutating: _viewModel.isMutating,
+              onLogFind: () => _handleLogCacheFind(detail),
+              onDeleteFind: (find) => _handleDeleteSubRecord(
+                table: 'cache_finds',
+                id: find.id,
+                label: 'отметку о поиске',
+              ),
+              onEmergencyReport: () async {
+                final delivered = await EmergencyCacheAlertDialog.show(
+                  context,
+                  cachePoint: point,
+                  onConfirmHide: (details) => widget.mapViewModel
+                      .reportSuspiciousCache(point, details: details),
+                );
+                if (delivered != null && context.mounted) {
+                  _showSnack(
+                    delivered
+                        ? 'Тайник скрыт с карты и передан модераторам.'
+                        : 'Тайник скрыт на этом устройстве.',
+                  );
+                  context.pop();
+                }
+              },
+            ),
 
           const SizedBox(height: AppSpacing.sm),
 
@@ -719,92 +854,6 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
           ),
           const SizedBox(height: AppSpacing.xl),
         ],
-      ),
-    );
-  }
-
-  Widget _buildCacheDetailCard(BuildContext context, PointDetail detail) {
-    final textTheme = Theme.of(context).textTheme;
-    final cache = detail.teaCache;
-    final point = detail.point;
-
-    return Card(
-      child: Padding(
-        padding: AppSpacing.cardPadding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Semantics(
-              header: true,
-              child: Text('Чайный тайник', style: textTheme.titleMedium),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            if (cache != null && cache.radiusMeters > 0)
-              Text(
-                'Зона поиска: радиус ${cache.radiusMeters} м',
-                style: AppTypography.tabularLabel(color: AppColors.cacheDark),
-              ),
-            if (cache?.publicContentDesc != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Внутри: ${cache!.publicContentDesc}',
-                style: textTheme.bodyMedium?.copyWith(color: AppColors.textPrimary),
-              ),
-            ],
-            if (cache?.hintText != null) ...<Widget>[
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Ориентир: ${cache!.hintText}',
-                style: textTheme.bodyMedium,
-              ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: AppColors.cacheSoft,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-              ),
-              child: Text(
-                'Стандарт тайника: только жёсткий прозрачный контейнер с '
-                'наружной запиской и герметичным сухим чаем.',
-                style: textTheme.bodySmall?.copyWith(color: AppColors.textPrimary),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final delivered = await EmergencyCacheAlertDialog.show(
-                  context,
-                  cachePoint: point,
-                  onConfirmHide: (details) => widget.mapViewModel
-                      .reportSuspiciousCache(point, details: details),
-                );
-                if (delivered != null && context.mounted) {
-                  _showSnack(
-                    delivered
-                        ? 'Тайник скрыт с карты и передан модераторам.'
-                        : 'Тайник скрыт на этом устройстве.',
-                  );
-                  context.pop();
-                }
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.dangerDark,
-                backgroundColor: AppColors.dangerSoft,
-                side: BorderSide(
-                  color: AppColors.dangerDark.withValues(alpha: 0.55),
-                ),
-              ),
-              icon: const Icon(
-                Icons.report_problem_rounded,
-                size: 20,
-                color: AppColors.dangerDark,
-              ),
-              label: const Text('Подозрительный предмет / Опасно'),
-            ),
-          ],
-        ),
       ),
     );
   }

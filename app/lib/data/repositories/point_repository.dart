@@ -1,6 +1,7 @@
 import 'package:bananada/data/services/demo_seed_points.dart';
 import 'package:bananada/data/services/supabase_point_service.dart';
 import 'package:bananada/domain/models/map_point.dart';
+import 'package:bananada/domain/models/moderation_models.dart';
 import 'package:bananada/domain/models/point_detail.dart';
 
 /// Repository contract for point details, point creation, and user contributions.
@@ -71,6 +72,53 @@ abstract interface class PointRepository {
   });
 
   Future<List<MapPoint>> fetchMyPrivatePoints();
+
+  Future<CreateTeaCacheResult> createTeaCache(CreateTeaCacheRequest request);
+
+  Future<String> addCacheFind({
+    required String cacheId,
+    required CacheFindAction actionType,
+    required String clientUuid,
+    String? note,
+    UploadedPhoto? photo,
+  });
+
+  Future<EditorialStatus> toggle8ChaVerified({
+    required String pointId,
+    required bool verified,
+  });
+
+  Future<ModerationQueue> fetchModerationQueue();
+
+  Future<CacheStatus> moderateTeaCache({
+    required String cacheId,
+    required bool approve,
+  });
+
+  Future<void> resolveReport({
+    required String reportId,
+    required String action,
+  });
+
+  Future<void> banUser({
+    required String userId,
+    String? reason,
+  });
+
+  Future<List<MapPoint>> fetchMyCaches();
+
+  Future<TelegramLinkStatus?> fetchTelegramLinkStatus();
+
+  Future<void> updateTelegramNotificationPrefs({
+    bool? notifyNewCache,
+    bool? notifyCacheFound,
+    bool? notifySpringUpdate,
+    bool? notifyReplies,
+  });
+
+  Future<TelegramLinkToken> createTelegramLinkToken();
+
+  Future<void> unlinkTelegram();
 }
 
 /// Default [PointRepository] backed by [SupabasePointService] with rich
@@ -237,6 +285,100 @@ class DefaultPointRepository implements PointRepository {
   @override
   Future<List<MapPoint>> fetchMyPrivatePoints() {
     return _service.fetchMyPrivatePoints();
+  }
+
+  @override
+  Future<CreateTeaCacheResult> createTeaCache(CreateTeaCacheRequest request) {
+    return _service.createTeaCache(request);
+  }
+
+  @override
+  Future<String> addCacheFind({
+    required String cacheId,
+    required CacheFindAction actionType,
+    required String clientUuid,
+    String? note,
+    UploadedPhoto? photo,
+  }) {
+    return _service.addCacheFind(
+      cacheId: cacheId,
+      actionType: actionType,
+      clientUuid: clientUuid,
+      note: note,
+      photo: photo,
+    );
+  }
+
+  @override
+  Future<EditorialStatus> toggle8ChaVerified({
+    required String pointId,
+    required bool verified,
+  }) {
+    return _service.toggle8ChaVerified(pointId: pointId, verified: verified);
+  }
+
+  @override
+  Future<ModerationQueue> fetchModerationQueue() {
+    return _service.fetchModerationQueue();
+  }
+
+  @override
+  Future<CacheStatus> moderateTeaCache({
+    required String cacheId,
+    required bool approve,
+  }) {
+    return _service.moderateTeaCache(cacheId: cacheId, approve: approve);
+  }
+
+  @override
+  Future<void> resolveReport({
+    required String reportId,
+    required String action,
+  }) {
+    return _service.resolveReport(reportId: reportId, action: action);
+  }
+
+  @override
+  Future<void> banUser({
+    required String userId,
+    String? reason,
+  }) {
+    return _service.banUser(userId: userId, reason: reason);
+  }
+
+  @override
+  Future<List<MapPoint>> fetchMyCaches() {
+    return _service.fetchMyCaches();
+  }
+
+  @override
+  Future<TelegramLinkStatus?> fetchTelegramLinkStatus() {
+    return _service.fetchTelegramLinkStatus();
+  }
+
+  @override
+  Future<void> updateTelegramNotificationPrefs({
+    bool? notifyNewCache,
+    bool? notifyCacheFound,
+    bool? notifySpringUpdate,
+    bool? notifyReplies,
+  }) {
+    return _service.updateTelegramNotificationPrefs(
+      notifyNewCache: notifyNewCache,
+      notifyCacheFound: notifyCacheFound,
+      notifySpringUpdate: notifySpringUpdate,
+      notifyReplies: notifyReplies,
+    );
+  }
+
+  @override
+  Future<TelegramLinkToken> createTelegramLinkToken() {
+    return _service.createTelegramLinkToken();
+  }
+
+  @override
+  Future<void> unlinkTelegram() {
+    return _service.unlinkTelegram();
   }
 
   PointDetail _synthesizeDemoDetail(MapPoint point) {

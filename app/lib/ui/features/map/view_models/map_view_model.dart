@@ -2,6 +2,7 @@ import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/data/repositories/map_repository.dart';
 import 'package:bananada/data/repositories/point_repository.dart';
 import 'package:bananada/data/services/location_service.dart';
+import 'package:bananada/data/services/telegram_notify_service.dart';
 import 'package:bananada/domain/models/app_remote_config.dart';
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:flutter/foundation.dart';
@@ -37,12 +38,17 @@ final class MapCameraTarget {
 /// Presentation logic and reactive state for the main map, GPS location,
 /// private points, filters, search, and point preview selection.
 class MapViewModel extends ChangeNotifier {
-  MapViewModel({required this._repository});
+  MapViewModel({
+    required this._repository,
+    TelegramNotifyService? telegramNotifyService,
+  }) : _telegramNotifyService =
+            telegramNotifyService ?? DefaultTelegramNotifyService();
 
   static const LatLng defaultCenter = LatLng(55.765, 37.520);
   static const double defaultZoom = 10.9;
 
   final MapRepository _repository;
+  final TelegramNotifyService _telegramNotifyService;
 
   List<MapPoint> _allPoints = const <MapPoint>[];
   List<MapPoint> _myPrivatePoints = const <MapPoint>[];
@@ -404,6 +410,12 @@ class MapViewModel extends ChangeNotifier {
       cachePoint: cachePoint,
       details: details,
     );
+    if (submitted && !cachePoint.isDemo) {
+      // Best-effort urgent Telegram alert to linked moderators
+      await _telegramNotifyService.notifyEmergencyReport(
+        cacheId: cachePoint.id,
+      );
+    }
     if (_isDisposed) {
       return submitted;
     }

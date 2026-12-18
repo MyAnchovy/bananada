@@ -448,6 +448,14 @@
       // JWT is validated explicitly inside the function via auth.getUser(token)
       // to support ES256/asymmetric keys and clean CORS preflight handling.
       "verify_jwt": false
+    },
+    "telegram-bot": {
+      // Authenticated strictly via X-Telegram-Bot-Api-Secret-Token header.
+      "verify_jwt": false
+    },
+    "notify-telegram": {
+      // Validates user JWT explicitly inside the function (and supports guest emergency alerts verified against DB).
+      "verify_jwt": false
     }
   },
 

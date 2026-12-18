@@ -9,6 +9,7 @@ import 'package:bananada/ui/core/widgets/nav_icon.dart';
 import 'package:bananada/ui/core/widgets/welcome_legend_dialog.dart';
 import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
+import 'package:bananada/ui/features/profile/widgets/telegram_moderation_panel.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Tab 4 («Профиль»): Email OTP sign-in, authenticated profile with editable
@@ -156,14 +157,22 @@ class ProfileScreen extends StatelessWidget {
           final isSignedIn = authViewModel.isSignedIn;
           final profile = authViewModel.profile;
 
-          return ListView(
-            padding: AppSpacing.screenListPadding,
-            children: <Widget>[
-              if (!isSignedIn)
-                _buildGuestCard(context, textTheme)
-              else
-                _buildSignedInCard(context, textTheme, profile),
-              const SizedBox(height: AppSpacing.sm),
+          return RefreshIndicator(
+            onRefresh: authViewModel.refreshProfile,
+            child: ListView(
+              padding: AppSpacing.screenListPadding,
+              children: <Widget>[
+                if (!isSignedIn)
+                  _buildGuestCard(context, textTheme)
+                else ...<Widget>[
+                  _buildSignedInCard(context, textTheme, profile),
+                  const SizedBox(height: AppSpacing.sm),
+                  TelegramModerationPanel(
+                    profile: profile,
+                    pointRepository: pointRepository,
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.sm),
 
               // Trust levels guide (unified 24dp + 12dp = 36dp text rail)
               Card(
@@ -292,6 +301,7 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
             ],
+            ),
           );
         },
       ),

@@ -251,6 +251,57 @@ class PointDetailViewModel extends ChangeNotifier {
     }
   }
 
+  /// Logs a find/replenish/not_found record on a tea cache and returns its UUID.
+  Future<({String? findId, String? error})> addCacheFind({
+    required CacheFindAction actionType,
+    String? note,
+    UploadedPhoto? photo,
+  }) async {
+    _isMutating = true;
+    _notifySafe();
+
+    try {
+      final findId = await _pointRepository.addCacheFind(
+        cacheId: pointId,
+        actionType: actionType,
+        clientUuid: const Uuid().v4(),
+        note: note,
+        photo: photo,
+      );
+      await loadDetail();
+      return (findId: findId, error: null);
+    } on PointServiceException catch (error) {
+      return (findId: null, error: error.message);
+    } catch (_) {
+      return (findId: null, error: 'Не удалось сохранить отметку о поиске.');
+    } finally {
+      _isMutating = false;
+      _notifySafe();
+    }
+  }
+
+  /// Toggles the exclusive «Одобрено Восьмой чашей» editorial badge (admin ONLY).
+  Future<String?> toggle8ChaVerified(bool verified) async {
+    _isMutating = true;
+    _notifySafe();
+
+    try {
+      await _pointRepository.toggle8ChaVerified(
+        pointId: pointId,
+        verified: verified,
+      );
+      await loadDetail();
+      return null;
+    } on PointServiceException catch (error) {
+      return error.message;
+    } catch (_) {
+      return 'Не удалось изменить статус «Одобрено Восьмой\u00A0чашей».';
+    } finally {
+      _isMutating = false;
+      _notifySafe();
+    }
+  }
+
   /// Soft-deletes an owned entity via `public.soft_delete_own_record(table, id)`.
   Future<String?> deleteOwnRecord({
     required String table,

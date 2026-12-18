@@ -3,6 +3,7 @@ import 'package:bananada/data/services/location_service.dart';
 import 'package:bananada/data/services/photo_upload_service.dart';
 import 'package:bananada/data/services/supabase_point_service.dart';
 import 'package:bananada/domain/models/map_point.dart';
+import 'package:bananada/domain/models/moderation_models.dart';
 import 'package:bananada/domain/models/point_detail.dart';
 import 'package:bananada/ui/features/point_create/view_models/create_point_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,6 +99,68 @@ class _FakePointRepository implements PointRepository {
 
   @override
   Future<List<MapPoint>> fetchMyPrivatePoints() async => const <MapPoint>[];
+
+  @override
+  Future<CreateTeaCacheResult> createTeaCache(CreateTeaCacheRequest request) =>
+      throw UnimplementedError();
+
+  @override
+  Future<String> addCacheFind({
+    required String cacheId,
+    required CacheFindAction actionType,
+    required String clientUuid,
+    String? note,
+    UploadedPhoto? photo,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<EditorialStatus> toggle8ChaVerified({
+    required String pointId,
+    required bool verified,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ModerationQueue> fetchModerationQueue() async =>
+      const ModerationQueue();
+
+  @override
+  Future<CacheStatus> moderateTeaCache({
+    required String cacheId,
+    required bool approve,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> resolveReport({
+    required String reportId,
+    required String action,
+  }) async {}
+
+  @override
+  Future<void> banUser({required String userId, String? reason}) async {}
+
+  @override
+  Future<List<MapPoint>> fetchMyCaches() async => const <MapPoint>[];
+
+  @override
+  Future<TelegramLinkStatus?> fetchTelegramLinkStatus() async => null;
+
+  @override
+  Future<void> updateTelegramNotificationPrefs({
+    bool? notifyNewCache,
+    bool? notifyCacheFound,
+    bool? notifySpringUpdate,
+    bool? notifyReplies,
+  }) async {}
+
+  @override
+  Future<TelegramLinkToken> createTelegramLinkToken() =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> unlinkTelegram() async {}
 }
 
 class _FakePhotoUploadService implements PhotoUploadService {

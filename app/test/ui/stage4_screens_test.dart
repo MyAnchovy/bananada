@@ -11,6 +11,7 @@ import 'package:bananada/data/services/location_service.dart';
 import 'package:bananada/data/services/photo_upload_service.dart';
 import 'package:bananada/data/services/supabase_point_service.dart';
 import 'package:bananada/domain/models/map_point.dart';
+import 'package:bananada/domain/models/moderation_models.dart';
 import 'package:bananada/domain/models/point_detail.dart';
 import 'package:bananada/ui/core/theme/app_theme.dart';
 import 'package:bananada/ui/core/widgets/auth_email_otp_sheet.dart';
@@ -408,6 +409,79 @@ class _FakePointRepo implements PointRepository {
 
   @override
   Future<List<MapPoint>> fetchMyPrivatePoints() async => privatePoints;
+
+  @override
+  Future<CreateTeaCacheResult> createTeaCache(CreateTeaCacheRequest request) async {
+    return CreateTeaCacheResult(
+      pointId: 'created-cache-id',
+      displayLat: request.exactLat,
+      displayLng: request.exactLng,
+      radiusMeters: request.radiusMeters,
+      cacheStatus: CacheStatus.pendingModeration,
+    );
+  }
+
+  @override
+  Future<String> addCacheFind({
+    required String cacheId,
+    required CacheFindAction actionType,
+    required String clientUuid,
+    String? note,
+    UploadedPhoto? photo,
+  }) async =>
+      'find-1';
+
+  @override
+  Future<EditorialStatus> toggle8ChaVerified({
+    required String pointId,
+    required bool verified,
+  }) async =>
+      verified ? EditorialStatus.verifiedBy8Cha : EditorialStatus.none;
+
+  @override
+  Future<ModerationQueue> fetchModerationQueue() async =>
+      const ModerationQueue();
+
+  @override
+  Future<CacheStatus> moderateTeaCache({
+    required String cacheId,
+    required bool approve,
+  }) async =>
+      approve ? CacheStatus.active : CacheStatus.rejected;
+
+  @override
+  Future<void> resolveReport({
+    required String reportId,
+    required String action,
+  }) async {}
+
+  @override
+  Future<void> banUser({required String userId, String? reason}) async {}
+
+  @override
+  Future<List<MapPoint>> fetchMyCaches() async => const <MapPoint>[];
+
+  @override
+  Future<TelegramLinkStatus?> fetchTelegramLinkStatus() async =>
+      const TelegramLinkStatus(isLinked: false);
+
+  @override
+  Future<void> updateTelegramNotificationPrefs({
+    bool? notifyNewCache,
+    bool? notifyCacheFound,
+    bool? notifySpringUpdate,
+    bool? notifyReplies,
+  }) async {}
+
+  @override
+  Future<TelegramLinkToken> createTelegramLinkToken() async => TelegramLinkToken(
+        code: 'lnk_0123456789abcdef0123456789abcdef',
+        deepLink: 'https://t.me/bananada_bot?start=lnk_0123456789abcdef0123456789abcdef',
+        expiresAt: DateTime.utc(2026, 12, 18, 13, 0),
+      );
+
+  @override
+  Future<void> unlinkTelegram() async {}
 }
 
 void main() {

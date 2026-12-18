@@ -54,6 +54,15 @@ final class AppEnv {
     final base = supabaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     return Uri.tryParse('$base/functions/v1/upload-photo');
   }
+
+  /// Edge Function endpoint for Telegram notifications & moderator secret photo URLs.
+  static Uri? get notifyTelegramUri {
+    if (!isSupabaseConfigured) {
+      return null;
+    }
+    final base = supabaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    return Uri.tryParse('$base/functions/v1/notify-telegram');
+  }
 }
 
 /// Brand constants and official community links.
@@ -67,6 +76,8 @@ final class AppLinks {
   static const String logoAssetPath = 'assets/brand/bananada_logo_3a.svg';
 
   static const String telegramChannelUrl = 'https://t.me/eighthbowltea';
+  static const String telegramBotUsername = 'bananada_bot';
+  static const String telegramBotUrl = 'https://t.me/bananada_bot';
   static const String websiteUrl = 'https://8cha.tilda.ws/';
 
   /// OpenStreetMap standard raster tiles for crisp Russian labels & outdoor legibility

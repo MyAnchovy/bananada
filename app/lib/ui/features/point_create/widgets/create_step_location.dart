@@ -18,6 +18,7 @@ class CreateStepLocation extends StatelessWidget {
     required this.tileUrl,
     required this.onSnapGps,
     required this.onOpenDuplicate,
+    required this.onOpenCreateCache,
     this.tileProvider,
     super.key,
   });
@@ -28,6 +29,7 @@ class CreateStepLocation extends StatelessWidget {
   final TileProvider? tileProvider;
   final VoidCallback onSnapGps;
   final ValueChanged<NearbyDuplicate> onOpenDuplicate;
+  final VoidCallback onOpenCreateCache;
 
   Color get _pinAccent => viewModel.category == PointCategory.spring
       ? AppColors.springPrimary
@@ -162,12 +164,12 @@ class CreateStepLocation extends StatelessWidget {
                     right: AppSpacing.sm,
                     bottom: AppSpacing.sm,
                     child: Semantics(
+                      container: true,
                       button: true,
                       enabled: !viewModel.isLocating,
                       label: viewModel.isLocating
                           ? 'Определяем GPS'
                           : 'Навести на моё местоположение GPS',
-                      excludeSemantics: true,
                       child: Material(
                         color: AppColors.surfacePrimary,
                         elevation: 3,
@@ -180,27 +182,29 @@ class CreateStepLocation extends StatelessWidget {
                           onTap: viewModel.isLocating ? null : onSnapGps,
                           borderRadius:
                               BorderRadius.circular(AppSpacing.radiusMd),
-                          child: SizedBox(
-                            width: 48,
-                            height: 48,
-                            child: viewModel.isLocating
-                                ? const Center(
-                                    child: SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                          child: ExcludeSemantics(
+                            child: SizedBox(
+                              width: 48,
+                              height: 48,
+                              child: viewModel.isLocating
+                                  ? const Center(
+                                      child: SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppColors.spotPrimary,
+                                        ),
+                                      ),
+                                    )
+                                  : const Tooltip(
+                                      message: 'Моё GPS',
+                                      child: Icon(
+                                        Icons.my_location_rounded,
                                         color: AppColors.spotPrimary,
                                       ),
                                     ),
-                                  )
-                                : const Tooltip(
-                                    message: 'Моё GPS',
-                                    child: Icon(
-                                      Icons.my_location_rounded,
-                                      color: AppColors.spotPrimary,
-                                    ),
-                                  ),
+                            ),
                           ),
                         ),
                       ),
@@ -286,12 +290,14 @@ class CreateStepLocation extends StatelessWidget {
                               ),
                             ),
                             Semantics(
+                              container: true,
                               button: true,
                               label: 'Открыть ${dup.title}',
-                              excludeSemantics: true,
                               child: TextButton(
                                 onPressed: () => onOpenDuplicate(dup),
-                                child: const Text('Открыть'),
+                                child: const ExcludeSemantics(
+                                  child: Text('Открыть'),
+                                ),
                               ),
                             ),
                           ],
@@ -370,32 +376,71 @@ class CreateStepLocation extends StatelessWidget {
             ),
           ),
         const SizedBox(height: AppSpacing.xs),
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          decoration: BoxDecoration(
-            color: AppColors.cacheSoft.withValues(alpha: 0.65),
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            border: Border.all(
-              color: AppColors.cachePrimary.withValues(alpha: 0.25),
-            ),
-          ),
-          child: Row(
-            children: <Widget>[
-              const Icon(
-                Icons.inventory_2_outlined,
-                size: 18,
-                color: AppColors.cacheDark,
+        MergeSemantics(
+          child: Semantics(
+            button: true,
+            child: Material(
+              color: AppColors.cacheSoft.withValues(alpha: 0.72),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+                side: const BorderSide(
+                  color: AppColors.cachePrimary,
+                  width: 1.2,
+                ),
               ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  'Мастер создания чайных тайников с премодерацией откроется на Этапе 5.',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.cacheDark,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onOpenCreateCache,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  child: Row(
+                    children: <Widget>[
+                      Container(
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.cachePrimary,
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusSm),
+                        ),
+                        child: const Icon(
+                          Icons.inventory_2_rounded,
+                          size: 20,
+                          color: AppColors.surfacePrimary,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Чайный тайник',
+                              style: textTheme.titleSmall?.copyWith(
+                                color: AppColors.cacheDark,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Оставить подарок или обменный сундучок (4 формата с проверкой)',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: AppColors.cacheDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.cacheDark,
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
         const SizedBox(height: AppSpacing.md),

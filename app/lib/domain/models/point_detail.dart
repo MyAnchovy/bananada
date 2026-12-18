@@ -356,6 +356,28 @@ final class SpringDetails {
   }
 }
 
+/// Outcome logged when searching for a tea cache (`public.cache_find_action`).
+enum CacheFindAction {
+  foundAndReplenished('found_and_replenished', 'Нашёл и пополнил'),
+  foundAndKept('found_and_kept', 'Нашёл и забрал подарок'),
+  foundEmpty('found_empty', 'Нашёл пустым'),
+  notFound('not_found', 'Не удалось найти');
+
+  const CacheFindAction(this.apiValue, this.label);
+
+  final String apiValue;
+  final String label;
+
+  static CacheFindAction fromApi(String? value) {
+    return switch (value) {
+      'found_and_replenished' => CacheFindAction.foundAndReplenished,
+      'found_and_kept' => CacheFindAction.foundAndKept,
+      'found_empty' => CacheFindAction.foundEmpty,
+      _ => CacheFindAction.notFound,
+    };
+  }
+}
+
 /// Safe public tea cache metadata (`public.tea_caches`).
 @immutable
 final class TeaCacheDetails {
@@ -371,6 +393,9 @@ final class TeaCacheDetails {
     this.shelfVenueName,
     this.shelfVenueAddress,
     this.shelfHours,
+    this.approvedByModerator = false,
+    this.notFoundCount = 0,
+    this.lastVerifiedAt,
   });
 
   final String pointId;
@@ -384,6 +409,15 @@ final class TeaCacheDetails {
   final String? shelfVenueName;
   final String? shelfVenueAddress;
   final String? shelfHours;
+  final bool approvedByModerator;
+  final int notFoundCount;
+  final DateTime? lastVerifiedAt;
+
+  bool get isFindable =>
+      approvedByModerator &&
+      (cacheStatus == CacheStatus.active ||
+          cacheStatus == CacheStatus.stale ||
+          cacheStatus == CacheStatus.needsCheck);
 
   factory TeaCacheDetails.fromJson(Map<String, dynamic> json) {
     return TeaCacheDetails(
@@ -398,6 +432,55 @@ final class TeaCacheDetails {
       shelfVenueName: json['shelf_venue_name'] as String?,
       shelfVenueAddress: json['shelf_venue_address'] as String?,
       shelfHours: json['shelf_hours'] as String?,
+      approvedByModerator: json['approved_by_moderator'] == true,
+      notFoundCount: _parseInt(json['not_found_count']) ?? 0,
+      lastVerifiedAt: _parseDateTime(json['last_verified_at']),
+    );
+  }
+}
+
+/// Community find / replenishment log entry on a tea cache (`public.cache_finds`).
+@immutable
+final class CacheFind {
+  const CacheFind({
+    required this.id,
+    required this.cacheId,
+    required this.actionType,
+    required this.createdAt,
+    this.finderId,
+    this.finderName,
+    this.finderTrust = TrustLevel.newcomer,
+    this.isMine = false,
+    this.note,
+    this.photoThumbPath,
+    this.photoFullPath,
+  });
+
+  final String id;
+  final String cacheId;
+  final CacheFindAction actionType;
+  final DateTime createdAt;
+  final String? finderId;
+  final String? finderName;
+  final TrustLevel finderTrust;
+  final bool isMine;
+  final String? note;
+  final String? photoThumbPath;
+  final String? photoFullPath;
+
+  factory CacheFind.fromJson(Map<String, dynamic> json) {
+    return CacheFind(
+      id: (json['id'] ?? '').toString(),
+      cacheId: (json['cache_id'] ?? '').toString(),
+      actionType: CacheFindAction.fromApi(json['action_type'] as String?),
+      createdAt: _parseDateTime(json['created_at']) ?? DateTime.now().toUtc(),
+      finderId: json['finder_id'] as String?,
+      finderName: json['finder_name'] as String?,
+      finderTrust: TrustLevel.fromApi(json['finder_trust'] as String?),
+      isMine: json['is_mine'] == true,
+      note: json['note'] as String?,
+      photoThumbPath: json['photo_thumb_path'] as String?,
+      photoFullPath: json['photo_full_path'] as String?,
     );
   }
 }
@@ -641,6 +724,7 @@ final class PointDetail {
     this.spotDetails,
     this.springDetails,
     this.teaCache,
+    this.cacheFinds = const <CacheFind>[],
     this.photos = const <PointPhoto>[],
     this.measurements = const <SpringMeasurement>[],
     this.teaReviews = const <SpringTeaReview>[],
@@ -657,6 +741,7 @@ final class PointDetail {
   final SpotDetails? spotDetails;
   final SpringDetails? springDetails;
   final TeaCacheDetails? teaCache;
+  final List<CacheFind> cacheFinds;
   final List<PointPhoto> photos;
   final List<SpringMeasurement> measurements;
   final List<SpringTeaReview> teaReviews;
@@ -683,6 +768,7 @@ final class PointDetail {
     final springDetails =
         springMap != null ? SpringDetails.fromJson(springMap) : null;
     final teaCache = cacheMap != null ? TeaCacheDetails.fromJson(cacheMap) : null;
+    final cacheFinds = _parseList(json['cache_finds'], CacheFind.fromJson);
 
     final photos = _parseList(json['photos'], PointPhoto.fromJson);
     final measurements = _parseList(
@@ -720,6 +806,7 @@ final class PointDetail {
       spotDetails: spotDetails,
       springDetails: springDetails,
       teaCache: teaCache,
+      cacheFinds: cacheFinds,
       photos: photos,
       measurements: measurements,
       teaReviews: teaReviews,

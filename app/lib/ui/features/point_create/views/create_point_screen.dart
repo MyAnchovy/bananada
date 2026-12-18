@@ -280,6 +280,10 @@ class _CreatePointScreenState extends State<CreatePointScreen> {
                         tileProvider: widget.tileProvider,
                         onSnapGps: _handleSnapGps,
                         onOpenDuplicate: _openDuplicate,
+                        onOpenCreateCache: () => context.pushReplacement(
+                          '/create-cache',
+                          extra: _viewModel.coordinates,
+                        ),
                       )
                     : CreateStepDetails(
                         viewModel: _viewModel,

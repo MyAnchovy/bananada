@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bananada/core/utils/russian_date_format.dart';
 import 'package:bananada/domain/models/map_point.dart';
+import 'package:bananada/domain/models/moderation_models.dart';
 import 'package:bananada/domain/models/point_detail.dart';
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
@@ -133,6 +134,65 @@ final class MeasurementSubmissionResult {
 
   final String id;
   final bool isOutlier;
+}
+
+/// Immutable request payload matching `public.create_tea_cache(...)` plus optional
+/// public landmark photos attached right after creation.
+@immutable
+final class CreateTeaCacheRequest {
+  const CreateTeaCacheRequest({
+    required this.title,
+    required this.exactLng,
+    required this.exactLat,
+    required this.cacheMode,
+    required this.cacheFormat,
+    required this.clientUuid,
+    this.radiusMeters = 0,
+    this.description,
+    this.isSurprise = false,
+    this.publicContentDesc,
+    this.hintText,
+    this.moderatorContentPhotoPath,
+    this.shelfVenueName,
+    this.shelfVenueAddress,
+    this.shelfHours,
+    this.landmarkPhotos = const <UploadedPhoto>[],
+  });
+
+  final String title;
+  final double exactLng;
+  final double exactLat;
+  final CacheMode cacheMode;
+  final CacheFormat cacheFormat;
+  final String clientUuid;
+  final int radiusMeters;
+  final String? description;
+  final bool isSurprise;
+  final String? publicContentDesc;
+  final String? hintText;
+  final String? moderatorContentPhotoPath;
+  final String? shelfVenueName;
+  final String? shelfVenueAddress;
+  final String? shelfHours;
+  final List<UploadedPhoto> landmarkPhotos;
+}
+
+/// Safe public response from `public.create_tea_cache(...)` (never includes exact coords).
+@immutable
+final class CreateTeaCacheResult {
+  const CreateTeaCacheResult({
+    required this.pointId,
+    required this.displayLat,
+    required this.displayLng,
+    required this.radiusMeters,
+    required this.cacheStatus,
+  });
+
+  final String pointId;
+  final double displayLat;
+  final double displayLng;
+  final int radiusMeters;
+  final CacheStatus cacheStatus;
 }
 
 /// Stateless Supabase service for Stage 4 point creation, detail reads,
@@ -551,6 +611,355 @@ class SupabasePointService {
     }
   }
 
+  /// Calls `public.create_tea_cache(...)` and attaches optional public landmark photos.
+  Future<CreateTeaCacheResult> createTeaCache(
+    CreateTeaCacheRequest request,
+  ) async {
+    final client = _requireAuthedClient();
+
+    try {
+      final dynamic response = await client
+          .rpc<dynamic>(
+            'create_tea_cache',
+            params: <String, dynamic>{
+              'p_title': request.title.trim(),
+              'p_exact_lng': request.exactLng,
+              'p_exact_lat': request.exactLat,
+              'p_cache_mode': request.cacheMode.apiValue,
+              'p_cache_format': request.cacheFormat.apiValue,
+              'p_radius_meters': request.radiusMeters,
+              'p_visibility': 'public',
+              'p_description': _nullIfBlank(request.description),
+              'p_is_surprise': request.isSurprise,
+              'p_public_content_desc': request.isSurprise
+                  ? null
+                  : _nullIfBlank(request.publicContentDesc),
+              'p_hint_text': _nullIfBlank(request.hintText),
+              'p_moderator_content_photo_path':
+                  _nullIfBlank(request.moderatorContentPhotoPath),
+              'p_shelf_venue_name': _nullIfBlank(request.shelfVenueName),
+              'p_shelf_venue_address': _nullIfBlank(request.shelfVenueAddress),
+              'p_shelf_hours': _nullIfBlank(request.shelfHours),
+              'p_client_uuid': request.clientUuid,
+            },
+          )
+          .timeout(requestTimeout);
+
+      if (response is! Map<String, dynamic> || response['ok'] != true) {
+        throw const PointServiceException('Не удалось создать чайный тайник.');
+      }
+
+      final pointId = (response['point_id'] ?? '').toString();
+      if (pointId.isEmpty) {
+        throw const PointServiceException('Сервер не вернул ID тайника.');
+      }
+
+      // Attach optional public landmark photos (best-effort per photo)
+      for (var i = 0; i < request.landmarkPhotos.length; i++) {
+        await addPointPhoto(
+          pointId: pointId,
+          photo: request.landmarkPhotos[i],
+          sortOrder: i,
+        );
+      }
+
+      return CreateTeaCacheResult(
+        pointId: pointId,
+        displayLat: (response['display_lat'] as num?)?.toDouble() ??
+            request.exactLat,
+        displayLng: (response['display_lng'] as num?)?.toDouble() ??
+            request.exactLng,
+        radiusMeters:
+            (response['radius_meters'] as num?)?.round() ?? request.radiusMeters,
+        cacheStatus: CacheStatus.fromApi(response['cache_status'] as String?) ??
+            CacheStatus.pendingModeration,
+      );
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException(
+        'Сервер не ответил вовремя. Попробуйте отправить тайник ещё раз.',
+      );
+    }
+  }
+
+  /// Inserts a cache find/replenish/not_found log entry into `public.cache_finds`.
+  Future<String> addCacheFind({
+    required String cacheId,
+    required CacheFindAction actionType,
+    required String clientUuid,
+    String? note,
+    UploadedPhoto? photo,
+  }) async {
+    final client = _requireAuthedClient();
+    final userId = client.auth.currentUser!.id;
+
+    try {
+      final row = await client
+          .from('cache_finds')
+          .insert(<String, dynamic>{
+            'cache_id': cacheId,
+            'finder_id': userId,
+            'action_type': actionType.apiValue,
+            'note': _nullIfBlank(note),
+            'photo_thumb_path': photo?.thumbPath,
+            'photo_full_path': photo?.fullPath,
+            'client_uuid': clientUuid,
+          })
+          .select('id')
+          .single()
+          .timeout(requestTimeout);
+      return (row['id'] ?? '').toString();
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException(
+        'Не удалось сохранить отметку о поиске. Проверьте связь.',
+      );
+    }
+  }
+
+  /// Toggles the exclusive «Одобрено Восьмой чашей» editorial badge (admin ONLY).
+  Future<EditorialStatus> toggle8ChaVerified({
+    required String pointId,
+    required bool verified,
+  }) async {
+    final client = _requireAuthedClient();
+
+    try {
+      final dynamic response = await client
+          .rpc<dynamic>(
+            'toggle_8cha_verified',
+            params: <String, dynamic>{
+              'p_point_id': pointId,
+              'p_verified': verified,
+            },
+          )
+          .timeout(requestTimeout);
+
+      if (response is Map<String, dynamic> && response['ok'] == true) {
+        return EditorialStatus.fromApi(response['editorial_status'] as String?);
+      }
+      throw const PointServiceException('Не удалось изменить статус проверки.');
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Превышено время ожидания сервера.');
+    }
+  }
+
+  /// Fetches pending caches and open reports via `public.get_moderation_queue()` (keeper/admin).
+  Future<ModerationQueue> fetchModerationQueue() async {
+    final client = _requireAuthedClient();
+
+    try {
+      final dynamic response = await client
+          .rpc<dynamic>('get_moderation_queue')
+          .timeout(requestTimeout);
+      if (response is Map<String, dynamic>) {
+        return ModerationQueue.fromRpcJson(response);
+      }
+      return const ModerationQueue();
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException(
+        'Не удалось загрузить очередь модерации. Проверьте связь.',
+      );
+    }
+  }
+
+  /// Approves or rejects a tea cache via `public.moderate_tea_cache`.
+  Future<CacheStatus> moderateTeaCache({
+    required String cacheId,
+    required bool approve,
+  }) async {
+    final client = _requireAuthedClient();
+
+    try {
+      final dynamic response = await client
+          .rpc<dynamic>(
+            'moderate_tea_cache',
+            params: <String, dynamic>{
+              'p_cache_id': cacheId,
+              'p_approve': approve,
+            },
+          )
+          .timeout(requestTimeout);
+
+      if (response is Map<String, dynamic> && response['ok'] == true) {
+        return CacheStatus.fromApi(response['cache_status'] as String?) ??
+            (approve ? CacheStatus.active : CacheStatus.rejected);
+      }
+      throw const PointServiceException('Не удалось выполнить модерацию тайника.');
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Превышено время ожидания сервера.');
+    }
+  }
+
+  /// Resolves an open report via `public.resolve_report` (`dismiss`, `hide_target`, `ban_author`).
+  Future<void> resolveReport({
+    required String reportId,
+    required String action,
+  }) async {
+    final client = _requireAuthedClient();
+
+    try {
+      await client
+          .rpc<dynamic>(
+            'resolve_report',
+            params: <String, dynamic>{
+              'p_report_id': reportId,
+              'p_action': action,
+            },
+          )
+          .timeout(requestTimeout);
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Превышено время ожидания сервера.');
+    }
+  }
+
+  /// Bans a non-admin user via `public.set_user_moderation_flags` (admin ONLY).
+  Future<void> banUser({
+    required String userId,
+    String? reason,
+  }) async {
+    final client = _requireAuthedClient();
+
+    try {
+      await client
+          .rpc<dynamic>(
+            'set_user_moderation_flags',
+            params: <String, dynamic>{
+              'p_target_user_id': userId,
+              'p_is_shadowbanned': null,
+              'p_is_banned': true,
+              'p_ban_reason': _nullIfBlank(reason) ?? 'Заблокирован модератором',
+            },
+          )
+          .timeout(requestTimeout);
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Превышено время ожидания сервера.');
+    }
+  }
+
+  /// Loads the authenticated user's own tea caches (including pending moderation).
+  Future<List<MapPoint>> fetchMyCaches() async {
+    final client = _client;
+    if (client == null || client.auth.currentUser == null) {
+      return const <MapPoint>[];
+    }
+    try {
+      final dynamic response = await client
+          .rpc<dynamic>('get_my_caches')
+          .timeout(requestTimeout);
+      if (response is! List<dynamic>) {
+        return const <MapPoint>[];
+      }
+      return response
+          .whereType<Map<String, dynamic>>()
+          .map(MapPoint.fromRpcJson)
+          .toList(growable: false);
+    } catch (_) {
+      return const <MapPoint>[];
+    }
+  }
+
+  /// Reads the signed-in user's Telegram link status and notification flags.
+  Future<TelegramLinkStatus?> fetchTelegramLinkStatus() async {
+    final client = _client;
+    final user = client?.auth.currentUser;
+    if (client == null || user == null) {
+      return null;
+    }
+    try {
+      final row = await client
+          .from('private_accounts')
+          .select(
+            'telegram_user_id, notify_new_cache, notify_cache_found, '
+            'notify_spring_update, notify_replies',
+          )
+          .eq('id', user.id)
+          .maybeSingle()
+          .timeout(requestTimeout);
+      if (row == null) {
+        return null;
+      }
+      return TelegramLinkStatus.fromRow(row);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Updates the user's Telegram notification toggles on `private_accounts`.
+  Future<void> updateTelegramNotificationPrefs({
+    bool? notifyNewCache,
+    bool? notifyCacheFound,
+    bool? notifySpringUpdate,
+    bool? notifyReplies,
+  }) async {
+    final client = _requireAuthedClient();
+    final userId = client.auth.currentUser!.id;
+    final patch = <String, dynamic>{
+      'notify_new_cache': ?notifyNewCache,
+      'notify_cache_found': ?notifyCacheFound,
+      'notify_spring_update': ?notifySpringUpdate,
+      'notify_replies': ?notifyReplies,
+    };
+    if (patch.isEmpty) {
+      return;
+    }
+    try {
+      await client
+          .from('private_accounts')
+          .update(patch)
+          .eq('id', userId)
+          .timeout(requestTimeout);
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Не удалось обновить настройки уведомлений.');
+    }
+  }
+
+  /// Generates a one-time 15-minute deep-link token for `@bananada_bot`.
+  Future<TelegramLinkToken> createTelegramLinkToken() async {
+    final client = _requireAuthedClient();
+
+    try {
+      final dynamic response = await client
+          .rpc<dynamic>('create_telegram_link_token')
+          .timeout(requestTimeout);
+      if (response is Map<String, dynamic> && response['ok'] == true) {
+        return TelegramLinkToken.fromRpcJson(response);
+      }
+      throw const PointServiceException('Не удалось создать ссылку для Telegram.');
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Превышено время ожидания сервера.');
+    }
+  }
+
+  /// Unlinks the user's Telegram account from notifications.
+  Future<void> unlinkTelegram() async {
+    final client = _requireAuthedClient();
+
+    try {
+      await client.rpc<dynamic>('unlink_my_telegram').timeout(requestTimeout);
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Не удалось отключить Telegram.');
+    }
+  }
+
   /// Soft-deletes an owned record strictly via `public.soft_delete_own_record`.
   Future<void> softDeleteOwnRecord({
     required String table,
@@ -722,6 +1131,22 @@ class SupabasePointService {
     }
     if (lower.contains('upload-photo pipeline')) {
       return 'Фотографию нужно загрузить заново перед сохранением.';
+    }
+    if (lower.contains('only trusted members can create tea caches') ||
+        lower.contains('newcomers cannot create tea caches')) {
+      return 'Создавать чайные тайники могут проверенные участники. Получите 2 подтверждения ваших точек или приглашение Хранителя.';
+    }
+    if (lower.contains('surprise caches require a moderator content photo')) {
+      return 'Для тайника-сюрприза обязательно фото контейнера и содержимого для проверки модератором.';
+    }
+    if (lower.contains('at most 1 find entry per tea cache within 24 hours')) {
+      return 'Вы уже оставляли отметку у этого тайника за последние 24 часа.';
+    }
+    if (lower.contains('inactive, unapproved, or hidden tea cache')) {
+      return 'Этот тайник сейчас на модерации, скрыт или уже в архиве.';
+    }
+    if (lower.contains('private point')) {
+      return 'Статус «Одобрено Восьмой\u00A0чашей» можно выдать только публичной точке.';
     }
     if (lower.contains('non_empty')) {
       return 'Укажите хотя бы один параметр: PPM, pH, теги вкуса или заметку.';

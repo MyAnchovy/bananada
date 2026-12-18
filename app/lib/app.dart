@@ -7,6 +7,7 @@ import 'package:bananada/data/services/location_service.dart';
 import 'package:bananada/data/services/photo_upload_service.dart';
 import 'package:bananada/data/services/supabase_map_service.dart';
 import 'package:bananada/data/services/supabase_point_service.dart';
+import 'package:bananada/data/services/telegram_notify_service.dart';
 import 'package:bananada/ui/core/theme/app_theme.dart';
 import 'package:bananada/ui/core/widgets/welcome_legend_dialog.dart';
 import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
@@ -23,6 +24,7 @@ class BananadaApp extends StatefulWidget {
     this.authService,
     this.photoUploadService,
     this.locationService,
+    this.telegramNotifyService,
     this.tileProvider,
     this.useGoogleFonts = true,
     this.showWelcomeOnStart = true,
@@ -34,6 +36,7 @@ class BananadaApp extends StatefulWidget {
   final AuthService? authService;
   final PhotoUploadService? photoUploadService;
   final LocationService? locationService;
+  final TelegramNotifyService? telegramNotifyService;
   final TileProvider? tileProvider;
   final bool useGoogleFonts;
   final bool showWelcomeOnStart;
@@ -51,6 +54,7 @@ class _BananadaAppState extends State<BananadaApp> {
   late final PointRepository _pointRepository;
   late final PhotoUploadService _photoUploadService;
   late final LocationService _locationService;
+  late final TelegramNotifyService _telegramNotifyService;
   late final GoRouter _router;
 
   @override
@@ -68,8 +72,13 @@ class _BananadaAppState extends State<BananadaApp> {
         widget.photoUploadService ?? DefaultPhotoUploadService();
     _locationService =
         widget.locationService ?? const GeolocatorLocationService();
+    _telegramNotifyService =
+        widget.telegramNotifyService ?? DefaultTelegramNotifyService();
 
-    _mapViewModel = MapViewModel(repository: mapRepository);
+    _mapViewModel = MapViewModel(
+      repository: mapRepository,
+      telegramNotifyService: _telegramNotifyService,
+    );
     _authViewModel = AuthViewModel(
       authService: widget.authService ?? SupabaseAuthService(),
     );
@@ -80,6 +89,7 @@ class _BananadaAppState extends State<BananadaApp> {
       pointRepository: _pointRepository,
       photoUploadService: _photoUploadService,
       locationService: _locationService,
+      telegramNotifyService: _telegramNotifyService,
       tileProvider: widget.tileProvider,
       rootNavigatorKey: _rootNavigatorKey,
     );
