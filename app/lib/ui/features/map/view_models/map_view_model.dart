@@ -1,5 +1,7 @@
 import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/data/repositories/map_repository.dart';
+import 'package:bananada/data/repositories/point_repository.dart';
+import 'package:bananada/data/services/location_service.dart';
 import 'package:bananada/domain/models/app_remote_config.dart';
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:flutter/foundation.dart';
@@ -32,8 +34,8 @@ final class MapCameraTarget {
   final int revision;
 }
 
-/// Presentation logic and reactive state for the main map, filters, search,
-/// and point preview selection.
+/// Presentation logic and reactive state for the main map, GPS location,
+/// private points, filters, search, and point preview selection.
 class MapViewModel extends ChangeNotifier {
   MapViewModel({required this._repository});
 
@@ -43,12 +45,16 @@ class MapViewModel extends ChangeNotifier {
   final MapRepository _repository;
 
   List<MapPoint> _allPoints = const <MapPoint>[];
+  List<MapPoint> _myPrivatePoints = const <MapPoint>[];
   MapFilter _activeFilter = MapFilter.all;
   String _searchQuery = '';
   bool _showOsmSprings = true;
   MapPoint? _selectedPoint;
   bool _isLoading = false;
+  bool _isLoadingPrivatePoints = false;
   bool _hasLoadedOnce = false;
+  LatLng? _userLocation;
+  bool _isLocating = false;
   MapConnectionStatus _connectionStatus = MapConnectionStatus.offlineFallback;
   AppRemoteConfig _remoteConfig = AppRemoteConfig.defaults;
   String? _errorMessage;
@@ -73,12 +79,16 @@ class MapViewModel extends ChangeNotifier {
   }
 
   List<MapPoint> get allPoints => _allPoints;
+  List<MapPoint> get myPrivatePoints => _myPrivatePoints;
   MapFilter get activeFilter => _activeFilter;
   String get searchQuery => _searchQuery;
   bool get showOsmSprings => _showOsmSprings;
   MapPoint? get selectedPoint => _selectedPoint;
   bool get isLoading => _isLoading;
+  bool get isLoadingPrivatePoints => _isLoadingPrivatePoints;
   bool get hasLoadedOnce => _hasLoadedOnce;
+  LatLng? get userLocation => _userLocation;
+  bool get isLocating => _isLocating;
   MapConnectionStatus get connectionStatus => _connectionStatus;
   AppRemoteConfig get remoteConfig => _remoteConfig;
   String? get errorMessage => _errorMessage;
@@ -133,7 +143,7 @@ class MapViewModel extends ChangeNotifier {
       return true;
     }).toList();
 
-    // Paint OSM points first and «Проверено Восьмой чашей» on top (z-order).
+    // Paint OSM points first and «Одобрено Восьмой чашей» on top (z-order).
     filtered.sort((a, b) => _zPriority(a).compareTo(_zPriority(b)));
     return List<MapPoint>.unmodifiable(filtered);
   }
@@ -214,6 +224,78 @@ class MapViewModel extends ChangeNotifier {
     }
   }
 
+  /// Fetches the device's real GPS position and centers the map at zoom 14.2.
+  Future<LocationResult> locateUser(LocationService locationService) async {
+    _isLocating = true;
+    _notifySafe();
+
+    try {
+      final result = await locationService.getCurrentPosition();
+      if (!_isDisposed && result.isSuccess && result.coordinates != null) {
+        _userLocation = result.coordinates;
+        _emitCameraTarget(result.coordinates!, 14.2);
+      }
+      return result;
+    } finally {
+      _isLocating = false;
+      _notifySafe();
+    }
+  }
+
+  /// Refreshes the signed-in user's private points shown on Offline -> «Личные».
+  Future<void> loadMyPrivatePoints(PointRepository pointRepository) async {
+    _isLoadingPrivatePoints = true;
+    _notifySafe();
+
+    try {
+      final loaded = await pointRepository.fetchMyPrivatePoints();
+      if (!_isDisposed) {
+        _myPrivatePoints = loaded;
+      }
+    } finally {
+      _isLoadingPrivatePoints = false;
+      _notifySafe();
+    }
+  }
+
+  void clearMyPrivatePoints() {
+    if (_myPrivatePoints.isEmpty) {
+      return;
+    }
+    _myPrivatePoints = const <MapPoint>[];
+    _notifySafe();
+  }
+
+  /// Optimistically inserts or replaces a newly created/updated point locally.
+  void insertOrUpdateLocalPoint(MapPoint point) {
+    final next = _allPoints.where((item) => item.id != point.id).toList()
+      ..add(point);
+    _allPoints = List<MapPoint>.unmodifiable(next);
+    if (point.isPrivate) {
+      final nextPrivate =
+          _myPrivatePoints.where((item) => item.id != point.id).toList()
+            ..insert(0, point);
+      _myPrivatePoints = List<MapPoint>.unmodifiable(nextPrivate);
+    }
+    _notifySafe();
+  }
+
+  /// Removes a soft-deleted point immediately from local map and private lists.
+  void removeLocalPoint(String pointId) {
+    _hiddenPointIds.add(pointId);
+    _savedOfflineIds.remove(pointId);
+    _allPoints = List<MapPoint>.unmodifiable(
+      _allPoints.where((item) => item.id != pointId),
+    );
+    _myPrivatePoints = List<MapPoint>.unmodifiable(
+      _myPrivatePoints.where((item) => item.id != pointId),
+    );
+    if (_selectedPoint?.id == pointId) {
+      _selectedPoint = null;
+    }
+    _notifySafe();
+  }
+
   void setFilter(MapFilter filter) {
     if (_activeFilter == filter) {
       return;
@@ -270,6 +352,9 @@ class MapViewModel extends ChangeNotifier {
     if (!visiblePoints.any((item) => item.id == point.id)) {
       _activeFilter = MapFilter.all;
       _searchQuery = '';
+    }
+    if (!_allPoints.any((item) => item.id == point.id)) {
+      _allPoints = List<MapPoint>.unmodifiable(<MapPoint>[..._allPoints, point]);
     }
     _selectedPoint = point;
     // Offset camera slightly south so the pin stays centered in the visible top half.

@@ -1,7 +1,12 @@
 import 'package:bananada/app.dart';
 import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/data/repositories/map_repository.dart';
+import 'package:bananada/data/repositories/point_repository.dart';
+import 'package:bananada/data/services/auth_service.dart';
+import 'package:bananada/data/services/location_service.dart';
+import 'package:bananada/data/services/photo_upload_service.dart';
 import 'package:bananada/data/services/supabase_map_service.dart';
+import 'package:bananada/data/services/supabase_point_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -25,6 +30,20 @@ Future<void> main() async {
   final mapRepository = DefaultMapRepository(
     remoteService: SupabaseMapService(client: supabaseClient),
   );
+  final pointRepository = DefaultPointRepository(
+    service: SupabasePointService(client: supabaseClient),
+  );
+  final authService = SupabaseAuthService(client: supabaseClient);
+  final photoUploadService = DefaultPhotoUploadService();
+  const locationService = GeolocatorLocationService();
 
-  runApp(BananadaApp(mapRepository: mapRepository));
+  runApp(
+    BananadaApp(
+      mapRepository: mapRepository,
+      pointRepository: pointRepository,
+      authService: authService,
+      photoUploadService: photoUploadService,
+      locationService: locationService,
+    ),
+  );
 }

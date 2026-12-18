@@ -187,6 +187,7 @@ final class MapPoint {
     this.hasAlert = false,
     this.latestPpm,
     this.latestPh,
+    this.coverThumbPath,
     this.heatLevel,
     this.silenceLevel,
     this.cacheStatus,
@@ -216,6 +217,7 @@ final class MapPoint {
   final bool hasAlert;
   final int? latestPpm;
   final double? latestPh;
+  final String? coverThumbPath;
   final HeatLevel? heatLevel;
   final SilenceLevel? silenceLevel;
   final CacheStatus? cacheStatus;
@@ -244,6 +246,7 @@ final class MapPoint {
       throw const FormatException('MapPoint JSON missing valid lat/lng');
     }
 
+    final rawCover = json['cover_thumb_path'] as String?;
     return MapPoint(
       id: (json['id'] ?? '').toString(),
       category: PointCategory.fromApi(json['point_type'] as String?),
@@ -263,6 +266,8 @@ final class MapPoint {
       hasAlert: json['has_alert'] == true,
       latestPpm: _parseInt(json['latest_ppm']),
       latestPh: _parseDouble(json['latest_ph']),
+      coverThumbPath:
+          rawCover != null && rawCover.trim().isNotEmpty ? rawCover.trim() : null,
       heatLevel: HeatLevel.fromApi(json['heat_level'] as String?),
       silenceLevel: SilenceLevel.fromApi(json['silence_level'] as String?),
       cacheStatus: CacheStatus.fromApi(json['cache_status'] as String?),
@@ -319,10 +324,12 @@ final class MapPoint {
         other.lat == lat &&
         other.lng == lng &&
         other.editorialStatus == editorialStatus &&
+        other.visibility == visibility &&
         other.isOsmRaw == isOsmRaw &&
         other.hasAlert == hasAlert &&
         other.latestPpm == latestPpm &&
         other.latestPh == latestPh &&
+        other.coverThumbPath == coverThumbPath &&
         other.cacheRadiusMeters == cacheRadiusMeters &&
         other.isDemo == isDemo;
   }
@@ -335,10 +342,12 @@ final class MapPoint {
         lat,
         lng,
         editorialStatus,
+        visibility,
         isOsmRaw,
         hasAlert,
         latestPpm,
         latestPh,
+        coverThumbPath,
         cacheRadiusMeters,
         isDemo,
       );

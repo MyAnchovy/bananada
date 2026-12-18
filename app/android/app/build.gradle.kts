@@ -36,6 +36,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // Work around AGP Lint CommentDetector JDK 21 List.removeLast() crash on
+    // third-party plugin Java sources when building under OpenJDK 17.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
 }
 
 kotlin {

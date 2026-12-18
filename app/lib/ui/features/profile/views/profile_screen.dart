@@ -1,23 +1,32 @@
 import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/data/repositories/map_repository.dart';
+import 'package:bananada/data/repositories/point_repository.dart';
+import 'package:bananada/domain/models/point_detail.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
+import 'package:bananada/ui/core/widgets/auth_email_otp_sheet.dart';
 import 'package:bananada/ui/core/widgets/nav_icon.dart';
 import 'package:bananada/ui/core/widgets/welcome_legend_dialog.dart';
+import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Tab 4 («Профиль»): guest overview, trust levels guide, Stage 6 sign-in
-/// actions (Telegram / Email OTP), and outdoor map settings.
+/// Tab 4 («Профиль»): Email OTP sign-in, authenticated profile with editable
+/// display name & bespoke trust badge, Stage 6 Telegram sign-in notice,
+/// trust levels guide, and outdoor map settings.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     required this.mapViewModel,
+    required this.authViewModel,
+    required this.pointRepository,
     super.key,
   });
 
   final MapViewModel mapViewModel;
+  final AuthViewModel authViewModel;
+  final PointRepository pointRepository;
 
-  void _showStage6AuthInfo(BuildContext context, String methodLabel) {
+  void _showStage6TelegramInfo(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -47,14 +56,14 @@ class ProfileScreen extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                methodLabel,
+                'Вход через Telegram',
                 style: Theme.of(sheetContext).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Быстрый вход без пароля (Telegram-бот и 6-значный Email OTP) '
-                'подключается на Этапе 6. В гостевом режиме уже доступны карта, '
-                'поиск, фильтры, маршруты и экстренная кнопка безопасности.',
+                'Авторизация через Telegram-бота подключается на Этапе 6. '
+                'Уже сейчас можно войти по электронной почте с одноразовым '
+                '6-значным кодом, чтобы добавлять точки, фото и замеры воды.',
                 style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
                       height: 1.45,
                     ),
@@ -71,6 +80,48 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _openEmailSignIn(BuildContext context) async {
+    final signedIn = await AuthEmailOtpSheet.show(
+      context,
+      authViewModel: authViewModel,
+      reasonText:
+          'Войдите по Email, чтобы добавлять точки, фотографии, замеры воды и чекины.',
+    );
+    if (signedIn && context.mounted) {
+      mapViewModel.loadMyPrivatePoints(pointRepository);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Добро пожаловать в Бананаду!')),
+        );
+    }
+  }
+
+  Future<void> _openEditNameDialog(
+    BuildContext context,
+    String currentName,
+  ) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => _EditDisplayNameDialog(
+        initialName: currentName,
+        onSave: authViewModel.updateDisplayName,
+      ),
+    );
+  }
+
+  Future<void> _handleSignOut(BuildContext context) async {
+    await authViewModel.signOut();
+    mapViewModel.clearMyPrivatePoints();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Вы вышли из аккаунта.')),
+        );
+    }
+  }
+
   String _connectionLabel(MapConnectionStatus status) {
     return switch (status) {
       MapConnectionStatus.live => 'Подключено к облаку Supabase',
@@ -78,6 +129,18 @@ class ProfileScreen extends StatelessWidget {
       MapConnectionStatus.offlineFallback => 'Локальный демо-режим',
     };
   }
+
+  Color _trustAccent(TrustLevel level) => switch (level) {
+        TrustLevel.newcomer => AppColors.springPrimary,
+        TrustLevel.trusted => AppColors.cachePrimary,
+        TrustLevel.keeper || TrustLevel.admin => AppColors.eighthCupText,
+      };
+
+  Color _trustSoftBg(TrustLevel level) => switch (level) {
+        TrustLevel.newcomer => AppColors.springSoft,
+        TrustLevel.trusted => AppColors.cacheSoft,
+        TrustLevel.keeper || TrustLevel.admin => AppColors.eighthCupSoft,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -88,73 +151,18 @@ class ProfileScreen extends StatelessWidget {
         title: const Text('Профиль'),
       ),
       body: ListenableBuilder(
-        listenable: mapViewModel,
+        listenable: Listenable.merge(<Listenable>[mapViewModel, authViewModel]),
         builder: (context, _) {
+          final isSignedIn = authViewModel.isSignedIn;
+          final profile = authViewModel.profile;
+
           return ListView(
             padding: AppSpacing.screenListPadding,
             children: <Widget>[
-              // Guest header & Stage 6 quick sign-in buttons
-              Card(
-                child: Padding(
-                  padding: AppSpacing.cardPadding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: const BoxDecoration(
-                              color: AppColors.spotSoft,
-                              shape: BoxShape.circle,
-                            ),
-                            alignment: Alignment.center,
-                            child: const NavSvgIcon(
-                              assetPath: 'assets/icons/nav_profile_outline.svg',
-                              size: 26,
-                              color: AppColors.spotPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text('Гость Бананады', style: textTheme.titleLarge),
-                                const SizedBox(height: AppSpacing.xxs),
-                                Text(
-                                  'Войдите, чтобы добавлять точки, замеры воды '
-                                  'и\u00A0отмечать находки тайников.',
-                                  style: textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      FilledButton.icon(
-                        onPressed: () => _showStage6AuthInfo(
-                          context,
-                          'Вход через Telegram',
-                        ),
-                        icon: const Icon(Icons.send_rounded, size: 20),
-                        label: const Text('Войти через Telegram'),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      OutlinedButton.icon(
-                        onPressed: () => _showStage6AuthInfo(
-                          context,
-                          'Вход по Email (код OTP)',
-                        ),
-                        icon: const Icon(Icons.mail_outline_rounded, size: 20),
-                        label: const Text('Войти по Email (код)'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              if (!isSignedIn)
+                _buildGuestCard(context, textTheme)
+              else
+                _buildSignedInCard(context, textTheme, profile),
               const SizedBox(height: AppSpacing.sm),
 
               // Trust levels guide (unified 24dp + 12dp = 36dp text rail)
@@ -289,6 +297,157 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildGuestCard(BuildContext context, TextTheme textTheme) {
+    return Card(
+      child: Padding(
+        padding: AppSpacing.cardPadding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: const BoxDecoration(
+                    color: AppColors.spotSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: const NavSvgIcon(
+                    assetPath: 'assets/icons/nav_profile_outline.svg',
+                    size: 26,
+                    color: AppColors.spotPrimary,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text('Гость Бананады', style: textTheme.titleLarge),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        'Войдите, чтобы добавлять точки, замеры воды '
+                        'и\u00A0отмечать находки тайников.',
+                        style: textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton.icon(
+              onPressed: () => _openEmailSignIn(context),
+              icon: const Icon(Icons.mail_outline_rounded, size: 20),
+              label: const Text('Войти по Email (код)'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: () => _showStage6TelegramInfo(context),
+              icon: const Icon(Icons.send_rounded, size: 20),
+              label: const Text('Войти через Telegram'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSignedInCard(
+    BuildContext context,
+    TextTheme textTheme,
+    UserProfile? profile,
+  ) {
+    final displayName = profile?.displayName ?? 'Чайный путник';
+    final trust = profile?.trustLevel ?? TrustLevel.newcomer;
+    final email = authViewModel.userEmail;
+    final trustColor = _trustAccent(trust);
+
+    return Card(
+      child: Padding(
+        padding: AppSpacing.cardPadding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: _trustSoftBg(trust),
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: NavSvgIcon(
+                    assetPath: trust.svgAssetPath,
+                    size: 26,
+                    color: trustColor,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(displayName, style: textTheme.titleLarge),
+                      if (email != null && email.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 2),
+                        Text(email, style: textTheme.bodySmall),
+                      ],
+                      const SizedBox(height: AppSpacing.xxs),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _trustSoftBg(trust),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          'Уровень: ${trust.label}',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: trustColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => _openEditNameDialog(context, displayName),
+                  tooltip: 'Изменить публичное имя',
+                  icon: const Icon(
+                    Icons.edit_outlined,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            OutlinedButton.icon(
+              onPressed: authViewModel.isLoading
+                  ? null
+                  : () => _handleSignOut(context),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.dangerDark,
+                side: BorderSide(
+                  color: AppColors.dangerDark.withValues(alpha: 0.45),
+                ),
+              ),
+              icon: const Icon(Icons.logout_rounded, size: 20),
+              label: const Text('Выйти из аккаунта'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _TrustLevelRow extends StatelessWidget {
@@ -338,6 +497,102 @@ class _TrustLevelRow extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditDisplayNameDialog extends StatefulWidget {
+  const _EditDisplayNameDialog({
+    required this.initialName,
+    required this.onSave,
+  });
+
+  final String initialName;
+  final Future<String?> Function(String name) onSave;
+
+  @override
+  State<_EditDisplayNameDialog> createState() => _EditDisplayNameDialogState();
+}
+
+class _EditDisplayNameDialogState extends State<_EditDisplayNameDialog> {
+  late final TextEditingController _controller;
+  bool _isSaving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() {
+      _isSaving = true;
+      _error = null;
+    });
+    final err = await widget.onSave(_controller.text);
+    if (!mounted) {
+      return;
+    }
+    if (err != null) {
+      setState(() {
+        _isSaving = false;
+        _error = err;
+      });
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Изменить имя'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          TextField(
+            controller: _controller,
+            enabled: !_isSaving,
+            maxLength: 50,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: 'Публичное имя',
+              filled: true,
+              fillColor: AppColors.bgCanvas,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              ),
+            ),
+          ),
+          if (_error != null)
+            Text(
+              _error!,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.dangerDark,
+                  ),
+            ),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          onPressed: _isSaving ? null : _submit,
+          child: const Text('Сохранить'),
         ),
       ],
     );

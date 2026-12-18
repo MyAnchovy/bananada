@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:bananada/core/config/app_env.dart';
+import 'package:bananada/data/repositories/map_repository.dart';
+import 'package:bananada/data/services/location_service.dart';
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
@@ -7,19 +11,25 @@ import 'package:bananada/ui/features/map/widgets/city_feed_sheet.dart';
 import 'package:bananada/ui/features/map/widgets/map_marker_pin.dart';
 import 'package:bananada/ui/features/map/widgets/map_overlay_controls.dart';
 import 'package:bananada/ui/features/map/widgets/point_preview_sheet.dart';
+import 'package:bananada/ui/features/point_create/views/create_point_screen.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Main interactive map screen (`S01`) with search, outdoor category filters,
-/// branded pins, cache search radius circle, city feed, and contextual preview.
+/// Main interactive map screen (`S01`) with live GPS dot, debounced viewport
+/// loading, search, outdoor category filters, branded pins, cache search radius
+/// circle, city feed, point creation FAB, and contextual preview.
 class MapScreen extends StatefulWidget {
   const MapScreen({
     required this.viewModel,
+    required this.locationService,
     this.tileProvider,
     super.key,
   });
 
   final MapViewModel viewModel;
+  final LocationService locationService;
 
   /// Optional custom [TileProvider] (used in widget tests to stay offline).
   final TileProvider? tileProvider;
@@ -33,6 +43,7 @@ class _MapScreenState extends State<MapScreen> {
   final TextEditingController _searchController = TextEditingController();
   bool _isMapReady = false;
   int _lastHandledCameraRevision = 0;
+  Timer? _viewportDebounce;
 
   @override
   void initState() {
@@ -58,6 +69,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
+    _viewportDebounce?.cancel();
     widget.viewModel.removeListener(_onViewModelChanged);
     _searchController.dispose();
     _mapController.dispose();
@@ -114,6 +126,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _refreshCurrentViewport() {
+    _viewportDebounce?.cancel();
     if (!_isMapReady) {
       widget.viewModel.loadPoints();
       return;
@@ -139,106 +152,61 @@ class _MapScreenState extends State<MapScreen> {
     widget.viewModel.loadPoints();
   }
 
-  void _showStage4AddPreview() {
-    final textTheme = Theme.of(context).textTheme;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.sm,
-            AppSpacing.md,
-            AppSpacing.xl,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.borderStrong,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: <Widget>[
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: AppColors.spotSoft,
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                    ),
-                    child: const Icon(
-                      Icons.add_location_alt_rounded,
-                      color: AppColors.spotPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          'Добавить точку на карту',
-                          style: textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: AppSpacing.xxs),
-                        Text(
-                          'Мастер добавления готовится на Этапе 4',
-                          style: textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const AddCategoryPreviewRow(
-                icon: Icons.emoji_food_beverage_rounded,
-                accent: AppColors.spotPrimary,
-                softBg: AppColors.spotSoft,
-                title: 'Место для чаепития',
-                subtitle:
-                    'Быстрый 15-секундный сценарий с нагревом и защитой от дублей 25 м.',
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              const AddCategoryPreviewRow(
-                icon: Icons.water_drop_rounded,
-                accent: AppColors.springPrimary,
-                softBg: AppColors.springSoft,
-                title: 'Родник и паспорт воды',
-                subtitle:
-                    'Опциональные замеры PPM/pH, вкус воды и отзывы по 9 категориям чая.',
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              const AddCategoryPreviewRow(
-                icon: Icons.inventory_2_rounded,
-                accent: AppColors.cachePrimary,
-                softBg: AppColors.cacheSoft,
-                title: 'Чайный тайник',
-                subtitle:
-                    'Доступен проверенным участникам после премодерации и чек-листа контейнера.',
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              FilledButton(
-                onPressed: () => Navigator.of(sheetContext).pop(),
-                child: const Text('Понятно'),
-              ),
-            ],
-          ),
-        ),
-      ),
+  void _onMapEvent(MapEvent event) {
+    if (event is! MapEventMoveEnd) {
+      return;
+    }
+    if (!AppEnv.isSupabaseConfigured ||
+        widget.viewModel.connectionStatus ==
+            MapConnectionStatus.offlineFallback) {
+      return;
+    }
+    _viewportDebounce?.cancel();
+    _viewportDebounce = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) {
+        _refreshCurrentViewport();
+      }
+    });
+  }
+
+  Future<void> _handleLocateUser() async {
+    final result = await widget.viewModel.locateUser(widget.locationService);
+    if (!mounted) {
+      return;
+    }
+    if (result.isSuccess && result.coordinates != null) {
+      if (AppEnv.isSupabaseConfigured) {
+        _refreshCurrentViewport();
+      }
+    } else {
+      widget.viewModel.recenterMap();
+      final msg = result.errorMessage;
+      if (msg != null) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(msg)));
+      }
+    }
+  }
+
+  void _openCreatePointWizard() {
+    LatLng initialCenter =
+        widget.viewModel.userLocation ?? MapViewModel.defaultCenter;
+    if (_isMapReady) {
+      try {
+        initialCenter = _mapController.camera.center;
+      } catch (_) {
+        // Keep fallback center.
+      }
+    }
+    context.push(
+      '/create-point',
+      extra: CreatePointArgs(initialCenter: initialCenter),
     );
+  }
+
+  void _openPointDetail(MapPoint point) {
+    context.push('/point/${point.id}', extra: point);
   }
 
   @override
@@ -249,6 +217,7 @@ class _MapScreenState extends State<MapScreen> {
         final vm = widget.viewModel;
         final visiblePoints = vm.visiblePoints;
         final selected = vm.selectedPoint;
+        final userLocation = vm.userLocation;
         final showCacheCircle = selected != null &&
             selected.category == PointCategory.cache &&
             selected.cacheRadiusMeters != null &&
@@ -264,62 +233,76 @@ class _MapScreenState extends State<MapScreen> {
                 child: Semantics(
                   label: 'Интерактивная карта «Бананада»',
                   child: FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: MapViewModel.defaultCenter,
-                    initialZoom: MapViewModel.defaultZoom,
-                    minZoom: 4,
-                    maxZoom: 18,
-                    backgroundColor: AppColors.mapCanvasBg,
-                    onMapReady: () {
-                      _isMapReady = true;
-                      final pending = vm.cameraTarget;
-                      if (pending != null &&
-                          pending.revision != _lastHandledCameraRevision) {
-                        _lastHandledCameraRevision = pending.revision;
-                        _mapController.move(pending.center, pending.zoom);
-                      }
-                    },
-                    onTap: (_, _) => vm.selectPoint(null),
-                  ),
-                  children: <Widget>[
-                    TileLayer(
-                      urlTemplate: vm.safeTileUrl,
-                      userAgentPackageName: AppLinks.packageName,
-                      tileProvider: widget.tileProvider,
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: MapViewModel.defaultCenter,
+                      initialZoom: MapViewModel.defaultZoom,
+                      minZoom: 4,
+                      maxZoom: 18,
+                      backgroundColor: AppColors.mapCanvasBg,
+                      onMapReady: () {
+                        _isMapReady = true;
+                        final pending = vm.cameraTarget;
+                        if (pending != null &&
+                            pending.revision != _lastHandledCameraRevision) {
+                          _lastHandledCameraRevision = pending.revision;
+                          _mapController.move(pending.center, pending.zoom);
+                        }
+                      },
+                      onMapEvent: _onMapEvent,
+                      onTap: (_, _) => vm.selectPoint(null),
                     ),
-                    if (showCacheCircle)
-                      CircleLayer(
-                        circles: <CircleMarker>[
-                          CircleMarker(
-                            point: selected.coordinates,
-                            radius: selected.cacheRadiusMeters!.toDouble(),
-                            useRadiusInMeter: true,
-                            color: AppColors.cachePrimary.withValues(alpha: 0.14),
-                            borderColor: AppColors.cachePrimary,
-                            borderStrokeWidth: 2,
-                          ),
-                        ],
+                    children: <Widget>[
+                      TileLayer(
+                        urlTemplate: vm.safeTileUrl,
+                        userAgentPackageName: AppLinks.packageName,
+                        tileProvider: widget.tileProvider,
                       ),
-                    MarkerLayer(
-                      markers: visiblePoints.map((point) {
-                        final size = MapMarkerPin.markerCanvasSize(point);
-                        return Marker(
-                          key: ValueKey<String>('marker_${point.id}'),
-                          point: point.coordinates,
-                          width: size.width,
-                          height: size.height,
-                          alignment: Alignment.topCenter,
-                          child: MapMarkerPin(
-                            point: point,
-                            isSelected: selected?.id == point.id,
-                            onTap: () => vm.focusOnPoint(point),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                ),
+                      if (showCacheCircle)
+                        CircleLayer(
+                          circles: <CircleMarker>[
+                            CircleMarker(
+                              point: selected.coordinates,
+                              radius: selected.cacheRadiusMeters!.toDouble(),
+                              useRadiusInMeter: true,
+                              color:
+                                  AppColors.cachePrimary.withValues(alpha: 0.14),
+                              borderColor: AppColors.cachePrimary,
+                              borderStrokeWidth: 2,
+                            ),
+                          ],
+                        ),
+                      if (userLocation != null)
+                        MarkerLayer(
+                          markers: <Marker>[
+                            Marker(
+                              key: const ValueKey<String>('user_gps_dot'),
+                              point: userLocation,
+                              width: 36,
+                              height: 36,
+                              child: const _UserLocationDot(),
+                            ),
+                          ],
+                        ),
+                      MarkerLayer(
+                        markers: visiblePoints.map((point) {
+                          final size = MapMarkerPin.markerCanvasSize(point);
+                          return Marker(
+                            key: ValueKey<String>('marker_${point.id}'),
+                            point: point.coordinates,
+                            width: size.width,
+                            height: size.height,
+                            alignment: Alignment.topCenter,
+                            child: MapMarkerPin(
+                              point: point,
+                              isSelected: selected?.id == point.id,
+                              onTap: () => vm.focusOnPoint(point),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
                 ),
               ),
 
@@ -384,7 +367,7 @@ class _MapScreenState extends State<MapScreen> {
               ),
 
               // Bottom floating controls: left (attribution + «Лента») and
-              // right (OSM + Recenter centered over the 56dp FAB on a single axis).
+              // right (OSM + GPS Recenter + 56dp terracotta FAB).
               if (selected == null)
                 Positioned(
                   left: AppSpacing.md,
@@ -519,11 +502,16 @@ class _MapScreenState extends State<MapScreen> {
                             ),
                             const SizedBox(height: AppSpacing.sm),
                             MapControlButton(
-                              tooltip: 'Вернуться в центр карты',
-                              icon: Icons.my_location_rounded,
-                              isActive: false,
-                              activeColor: AppColors.spotPrimary,
-                              onPressed: vm.recenterMap,
+                              tooltip: vm.isLocating
+                                  ? 'Определяем GPS...'
+                                  : 'Моё местоположение GPS',
+                              icon: vm.isLocating
+                                  ? Icons.gps_not_fixed_rounded
+                                  : Icons.my_location_rounded,
+                              isActive: vm.userLocation != null,
+                              activeColor: AppColors.springPrimary,
+                              onPressed:
+                                  vm.isLocating ? null : _handleLocateUser,
                             ),
                             const SizedBox(height: AppSpacing.md),
                             SizedBox(
@@ -531,7 +519,7 @@ class _MapScreenState extends State<MapScreen> {
                               height: 56,
                               child: FloatingActionButton(
                                 heroTag: 'map_add_point_fab',
-                                onPressed: _showStage4AddPreview,
+                                onPressed: _openCreatePointWizard,
                                 tooltip: 'Добавить точку',
                                 backgroundColor: AppColors.spotPrimary,
                                 foregroundColor: AppColors.surfacePrimary,
@@ -564,6 +552,7 @@ class _MapScreenState extends State<MapScreen> {
                       isSavedOffline: vm.isSavedOffline(selected.id),
                       onClose: () => vm.selectPoint(null),
                       onToggleOffline: () => _handleToggleOffline(selected),
+                      onOpenDetail: () => _openPointDetail(selected),
                       onReportSuspiciousCache: (cachePoint, details) =>
                           vm.reportSuspiciousCache(cachePoint, details: details),
                     ),
@@ -573,6 +562,34 @@ class _MapScreenState extends State<MapScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _UserLocationDot extends StatelessWidget {
+  const _UserLocationDot();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: AppColors.springPrimary.withValues(alpha: 0.22),
+          shape: BoxShape.circle,
+        ),
+        alignment: Alignment.center,
+        child: Container(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
+            color: AppColors.springPrimary,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.surfacePrimary, width: 2.5),
+          ),
+        ),
+      ),
     );
   }
 }

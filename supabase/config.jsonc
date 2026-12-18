@@ -465,6 +465,14 @@
     // },
   },
 
+  "functions": {
+    "upload-photo": {
+      // JWT is validated explicitly inside the function via auth.getUser(token)
+      // to support ES256/asymmetric keys and clean CORS preflight handling.
+      "verify_jwt": false
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,

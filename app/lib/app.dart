@@ -1,9 +1,15 @@
 import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/core/routing/app_router.dart';
 import 'package:bananada/data/repositories/map_repository.dart';
+import 'package:bananada/data/repositories/point_repository.dart';
+import 'package:bananada/data/services/auth_service.dart';
+import 'package:bananada/data/services/location_service.dart';
+import 'package:bananada/data/services/photo_upload_service.dart';
 import 'package:bananada/data/services/supabase_map_service.dart';
+import 'package:bananada/data/services/supabase_point_service.dart';
 import 'package:bananada/ui/core/theme/app_theme.dart';
 import 'package:bananada/ui/core/widgets/welcome_legend_dialog.dart';
+import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +19,10 @@ import 'package:material_ui/material_ui.dart';
 class BananadaApp extends StatefulWidget {
   const BananadaApp({
     this.mapRepository,
+    this.pointRepository,
+    this.authService,
+    this.photoUploadService,
+    this.locationService,
     this.tileProvider,
     this.useGoogleFonts = true,
     this.showWelcomeOnStart = true,
@@ -20,6 +30,10 @@ class BananadaApp extends StatefulWidget {
   });
 
   final MapRepository? mapRepository;
+  final PointRepository? pointRepository;
+  final AuthService? authService;
+  final PhotoUploadService? photoUploadService;
+  final LocationService? locationService;
   final TileProvider? tileProvider;
   final bool useGoogleFonts;
   final bool showWelcomeOnStart;
@@ -33,18 +47,39 @@ class _BananadaAppState extends State<BananadaApp> {
       GlobalKey<NavigatorState>();
 
   late final MapViewModel _mapViewModel;
+  late final AuthViewModel _authViewModel;
+  late final PointRepository _pointRepository;
+  late final PhotoUploadService _photoUploadService;
+  late final LocationService _locationService;
   late final GoRouter _router;
 
   @override
   void initState() {
     super.initState();
-    final repository = widget.mapRepository ??
+    final mapRepository = widget.mapRepository ??
         DefaultMapRepository(
           remoteService: SupabaseMapService(),
         );
-    _mapViewModel = MapViewModel(repository: repository);
+    _pointRepository = widget.pointRepository ??
+        DefaultPointRepository(
+          service: SupabasePointService(),
+        );
+    _photoUploadService =
+        widget.photoUploadService ?? DefaultPhotoUploadService();
+    _locationService =
+        widget.locationService ?? const GeolocatorLocationService();
+
+    _mapViewModel = MapViewModel(repository: mapRepository);
+    _authViewModel = AuthViewModel(
+      authService: widget.authService ?? SupabaseAuthService(),
+    );
+
     _router = createAppRouter(
       mapViewModel: _mapViewModel,
+      authViewModel: _authViewModel,
+      pointRepository: _pointRepository,
+      photoUploadService: _photoUploadService,
+      locationService: _locationService,
       tileProvider: widget.tileProvider,
       rootNavigatorKey: _rootNavigatorKey,
     );
@@ -62,6 +97,7 @@ class _BananadaAppState extends State<BananadaApp> {
   @override
   void dispose() {
     _router.dispose();
+    _authViewModel.dispose();
     _mapViewModel.dispose();
     super.dispose();
   }

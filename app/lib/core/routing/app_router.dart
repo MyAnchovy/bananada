@@ -1,14 +1,21 @@
+import 'package:bananada/data/repositories/point_repository.dart';
+import 'package:bananada/data/services/location_service.dart';
+import 'package:bananada/data/services/photo_upload_service.dart';
+import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/widgets/scaffold_with_nav_bar.dart';
 import 'package:bananada/ui/features/about/views/about_screen.dart';
+import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:bananada/ui/features/map/views/map_screen.dart';
 import 'package:bananada/ui/features/offline/views/offline_screen.dart';
+import 'package:bananada/ui/features/point_create/views/create_point_screen.dart';
+import 'package:bananada/ui/features/point_detail/views/point_detail_screen.dart';
 import 'package:bananada/ui/features/profile/views/profile_screen.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Named route paths for the 4 persistent navigation branches.
+/// Named route paths for persistent tabs and full-screen Stage 4 flows.
 final class AppRoutes {
   const AppRoutes._();
 
@@ -16,12 +23,18 @@ final class AppRoutes {
   static const String offline = '/offline';
   static const String about = '/about';
   static const String profile = '/profile';
+  static const String createPoint = '/create-point';
+  static const String pointDetail = '/point/:id';
 }
 
 /// Builds the declarative [GoRouter] tree with [StatefulShellRoute.indexedStack]
-/// preserving state across all 4 tabs.
+/// preserving state across all 4 tabs and full-screen modal routes on root.
 GoRouter createAppRouter({
   required MapViewModel mapViewModel,
+  required AuthViewModel authViewModel,
+  required PointRepository pointRepository,
+  required PhotoUploadService photoUploadService,
+  required LocationService locationService,
   TileProvider? tileProvider,
   GlobalKey<NavigatorState>? rootNavigatorKey,
 }) {
@@ -40,6 +53,7 @@ GoRouter createAppRouter({
                 path: AppRoutes.map,
                 builder: (context, state) => MapScreen(
                   viewModel: mapViewModel,
+                  locationService: locationService,
                   tileProvider: tileProvider,
                 ),
               ),
@@ -51,6 +65,8 @@ GoRouter createAppRouter({
                 path: AppRoutes.offline,
                 builder: (context, state) => OfflineScreen(
                   mapViewModel: mapViewModel,
+                  authViewModel: authViewModel,
+                  pointRepository: pointRepository,
                 ),
               ),
             ],
@@ -71,11 +87,47 @@ GoRouter createAppRouter({
                 path: AppRoutes.profile,
                 builder: (context, state) => ProfileScreen(
                   mapViewModel: mapViewModel,
+                  authViewModel: authViewModel,
+                  pointRepository: pointRepository,
                 ),
               ),
             ],
           ),
         ],
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.createPoint,
+        builder: (context, state) {
+          final args =
+              state.extra is CreatePointArgs ? state.extra as CreatePointArgs : null;
+          return CreatePointScreen(
+            mapViewModel: mapViewModel,
+            authViewModel: authViewModel,
+            pointRepository: pointRepository,
+            photoUploadService: photoUploadService,
+            locationService: locationService,
+            initialArgs: args,
+            tileProvider: tileProvider,
+          );
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.pointDetail,
+        builder: (context, state) {
+          final pointId = state.pathParameters['id'] ?? '';
+          final initialPoint =
+              state.extra is MapPoint ? state.extra as MapPoint : null;
+          return PointDetailScreen(
+            pointId: pointId,
+            initialPoint: initialPoint,
+            mapViewModel: mapViewModel,
+            authViewModel: authViewModel,
+            pointRepository: pointRepository,
+            photoUploadService: photoUploadService,
+          );
+        },
       ),
     ],
   );

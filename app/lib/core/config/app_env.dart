@@ -14,6 +14,46 @@ final class AppEnv {
 
   static bool get isSupabaseConfigured =>
       supabaseUrl.trim().isNotEmpty && supabasePublishableKey.trim().isNotEmpty;
+
+  static final RegExp _safeStoragePathRegex = RegExp(
+    r'^[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+$',
+  );
+
+  /// Returns a safe CDN URL for an object in the public `point-photos` bucket,
+  /// or `null` if Supabase is unconfigured or [path] fails safety validation.
+  static String? publicPhotoUrl(String? path) {
+    if (!isSupabaseConfigured || path == null) {
+      return null;
+    }
+    final trimmed = path.trim();
+    if (trimmed.length < 3 || trimmed.length > 500) {
+      return null;
+    }
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('http://') ||
+        lower.startsWith('https://') ||
+        lower.startsWith('data:') ||
+        lower.startsWith('javascript:') ||
+        trimmed.startsWith('/') ||
+        trimmed.contains('..') ||
+        trimmed.contains('//') ||
+        trimmed.contains(r'\') ||
+        !_safeStoragePathRegex.hasMatch(trimmed)) {
+      return null;
+    }
+
+    final base = supabaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    return '$base/storage/v1/object/public/point-photos/$trimmed';
+  }
+
+  /// Edge Function endpoint for EXIF-stripped photo uploads (`upload-photo`).
+  static Uri? get uploadPhotoUri {
+    if (!isSupabaseConfigured) {
+      return null;
+    }
+    final base = supabaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    return Uri.tryParse('$base/functions/v1/upload-photo');
+  }
 }
 
 /// Brand constants and official community links.
@@ -21,7 +61,7 @@ final class AppLinks {
   const AppLinks._();
 
   static const String appName = 'Бананада';
-  static const String brandTagline = 'от проекта «Восьмая чаша»';
+  static const String brandTagline = 'от проекта «Восьмая\u00A0чаша»';
   static const String packageName = 'ru.eightcup.bananada';
   static const String logoAssetPath = 'assets/brand/bananada_logo_3a.svg';
 

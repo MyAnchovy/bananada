@@ -337,13 +337,14 @@ class MapControlButton extends StatelessWidget {
   final IconData icon;
   final bool isActive;
   final Color activeColor;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final bool isToggle;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
+      enabled: onPressed != null,
       toggled: isToggle ? isActive : null,
       excludeSemantics: true,
       label: tooltip,

@@ -1,11 +1,12 @@
+import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
+import 'package:bananada/ui/core/widgets/navigator_chooser_sheet.dart';
 import 'package:bananada/ui/features/map/widgets/emergency_cache_alert_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// Contextual preview card rendered at the bottom of the map when a marker is
 /// selected, adapting its layout for spots, springs, and tea caches.
@@ -15,6 +16,7 @@ class PointPreviewSheet extends StatelessWidget {
     required this.isSavedOffline,
     required this.onClose,
     required this.onToggleOffline,
+    required this.onOpenDetail,
     required this.onReportSuspiciousCache,
     super.key,
   });
@@ -23,6 +25,7 @@ class PointPreviewSheet extends StatelessWidget {
   final bool isSavedOffline;
   final VoidCallback onClose;
   final VoidCallback onToggleOffline;
+  final VoidCallback onOpenDetail;
   final Future<bool> Function(MapPoint cachePoint, String? details)
       onReportSuspiciousCache;
 
@@ -47,41 +50,6 @@ class PointPreviewSheet extends StatelessWidget {
         PointCategory.teahouse => Icons.storefront_rounded,
       };
 
-  Future<void> _openExternalRoute(BuildContext context) async {
-    final latStr = point.lat.toStringAsFixed(6);
-    final lngStr = point.lng.toStringAsFixed(6);
-    final safeLabel = point.title.replaceAll('(', ' ').replaceAll(')', ' ').trim();
-    final encodedTitle = Uri.encodeComponent(safeLabel);
-
-    final geoUri = Uri.parse(
-      'geo:$latStr,$lngStr?q=$latStr,$lngStr($encodedTitle)',
-    );
-    final yandexUri = Uri.parse(
-      'https://yandex.ru/maps/?pt=$lngStr,$latStr&z=16&l=map',
-    );
-
-    try {
-      if (await canLaunchUrl(geoUri)) {
-        await launchUrl(geoUri, mode: LaunchMode.externalApplication);
-        return;
-      }
-      final openedWeb = await launchUrl(
-        yandexUri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!openedWeb && context.mounted) {
-        _showSnack(context, 'Не удалось открыть навигатор. Координаты скопированы.');
-        await Clipboard.setData(ClipboardData(text: '$latStr, $lngStr'));
-      }
-    } catch (_) {
-      if (context.mounted) {
-        await Clipboard.setData(ClipboardData(text: '$latStr, $lngStr'));
-        if (!context.mounted) return;
-        _showSnack(context, 'Координаты скопированы: $latStr, $lngStr');
-      }
-    }
-  }
-
   Future<void> _copyCoordinates(BuildContext context) async {
     final formatted =
         '${point.lat.toStringAsFixed(5)}, ${point.lng.toStringAsFixed(5)}';
@@ -100,7 +68,10 @@ class PointPreviewSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.56;
+    final coverThumbUrl = AppEnv.publicPhotoUrl(point.coverThumbPath);
+    final isLargeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final maxHeight =
+        MediaQuery.sizeOf(context).height * (isLargeText ? 0.68 : 0.56);
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -138,202 +109,288 @@ class PointPreviewSheet extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-              // Badges & optically aligned close button (48dp tap target, 16dp edge rail)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  0,
-                  AppSpacing.xxs,
-                  0,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Wrap(
-                          spacing: AppSpacing.xs,
-                          runSpacing: AppSpacing.xs,
-                          children: <Widget>[
-                            _PillBadge(
-                              icon: _categoryIcon,
-                              label: point.category.label,
-                              background: _softAccentColor,
-                              foreground: _accentColor,
+                    // Badges & optically aligned close button (48dp tap target, 16dp edge rail)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        0,
+                        AppSpacing.xxs,
+                        0,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Wrap(
+                                spacing: AppSpacing.xs,
+                                runSpacing: AppSpacing.xs,
+                                children: <Widget>[
+                                  _PillBadge(
+                                    icon: _categoryIcon,
+                                    label: point.category.label,
+                                    background: _softAccentColor,
+                                    foreground: point.category == PointCategory.spot
+                                        ? AppColors.spotDark
+                                        : _accentColor,
+                                  ),
+                                  if (point.isVerifiedBy8Cha)
+                                    const _PillBadge(
+                                      icon: Icons.verified_rounded,
+                                      label: 'Одобрено Восьмой\u00A0чашей',
+                                      background: AppColors.eighthCupSoft,
+                                      foreground: AppColors.eighthCupText,
+                                    ),
+                                  if (point.isPrivate)
+                                    const _PillBadge(
+                                      icon: Icons.lock_outline_rounded,
+                                      label: 'Личная',
+                                      background: AppColors.privateSoft,
+                                      foreground: AppColors.privatePrimary,
+                                    ),
+                                  if (point.isOsmRaw)
+                                    const _PillBadge(
+                                      icon: Icons.public_rounded,
+                                      label: 'OSM без замеров',
+                                      background: AppColors.surfaceSecondary,
+                                      foreground: AppColors.textSecondary,
+                                    ),
+                                  if (point.isDemo)
+                                    const _PillBadge(
+                                      icon: Icons.visibility_outlined,
+                                      label: 'Демо',
+                                      background: AppColors.surfaceSecondary,
+                                      foreground: AppColors.textMuted,
+                                    ),
+                                ],
+                              ),
                             ),
-                            if (point.isVerifiedBy8Cha)
-                              const _PillBadge(
-                                icon: Icons.verified_rounded,
-                                label: 'Одобрено Восьмой\u00A0чашей',
-                                background: AppColors.eighthCupSoft,
-                                foreground: AppColors.eighthCupText,
-                              ),
-                            if (point.isOsmRaw)
-                              const _PillBadge(
-                                icon: Icons.public_rounded,
-                                label: 'OSM без замеров',
-                                background: AppColors.surfaceSecondary,
-                                foreground: AppColors.textSecondary,
-                              ),
-                            if (point.isDemo)
-                              const _PillBadge(
-                                icon: Icons.visibility_outlined,
-                                label: 'Демо',
-                                background: AppColors.surfaceSecondary,
-                                foreground: AppColors.textMuted,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: onClose,
-                      tooltip: 'Закрыть карточку',
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-              const SizedBox(height: AppSpacing.xs),
-              Semantics(
-                header: true,
-                child: Text(
-                  point.title,
-                  style: textTheme.titleLarge,
-                ),
-              ),
-              if (point.subtitle != null && point.subtitle!.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 4),
-                Text(
-                  point.subtitle!,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-
-              // Category-specific content
-              if (point.category == PointCategory.spot) _buildSpotSection(context),
-              if (point.category == PointCategory.spring)
-                _buildSpringSection(context),
-              if (point.category == PointCategory.cache)
-                _buildCacheSection(context),
-
-              if (point.description != null &&
-                  point.description!.isNotEmpty) ...<Widget>[
-                const SizedBox(height: 12),
-                Text(
-                  point.description!,
-                  style: textTheme.bodyLarge?.copyWith(
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ],
-
-              const SizedBox(height: 12),
-              // Coordinates one-tap copy chip (>= 48dp, explicit Semantics & ripple)
-              Semantics(
-                button: true,
-                excludeSemantics: true,
-                label:
-                    'Скопировать координаты ${point.lat.toStringAsFixed(5)}, '
-                    '${point.lng.toStringAsFixed(5)}',
-                child: Material(
-                  color: AppColors.bgCanvas,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    side: const BorderSide(color: AppColors.borderSubtle),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => _copyCoordinates(context),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            const Icon(
-                              Icons.pin_drop_outlined,
-                              size: 18,
+                          ),
+                          IconButton(
+                            onPressed: onClose,
+                            tooltip: 'Закрыть карточку',
+                            icon: const Icon(
+                              Icons.close_rounded,
                               color: AppColors.textSecondary,
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '${point.lat.toStringAsFixed(5)}, '
-                                '${point.lng.toStringAsFixed(5)}',
-                                style: AppTypography.tabularLabel(
-                                  color: AppColors.textPrimary,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          const SizedBox(height: AppSpacing.xs),
+                          // Tappable header with >= 48dp touch target & optional cover thumbnail
+                          Semantics(
+                            button: true,
+                            hint: 'Открыть подробную карточку точки',
+                            child: InkWell(
+                              onTap: onOpenDetail,
+                              borderRadius: BorderRadius.circular(
+                                AppSpacing.radiusMd,
+                              ),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: AppSpacing.xxs,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: <Widget>[
+                                      if (coverThumbUrl != null) ...<Widget>[
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            AppSpacing.radiusMd,
+                                          ),
+                                          child: Image.network(
+                                            coverThumbUrl,
+                                            width: 64,
+                                            height: 64,
+                                            fit: BoxFit.cover,
+                                            excludeFromSemantics: true,
+                                            errorBuilder: (context, _, _) =>
+                                                const SizedBox.shrink(),
+                                          ),
+                                        ),
+                                        const SizedBox(width: AppSpacing.sm),
+                                      ],
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: <Widget>[
+                                            Semantics(
+                                              header: true,
+                                              child: Text(
+                                                point.title,
+                                                style: textTheme.titleLarge,
+                                              ),
+                                            ),
+                                            if (point.subtitle != null &&
+                                                point
+                                                    .subtitle!
+                                                    .isNotEmpty) ...<Widget>[
+                                              const SizedBox(
+                                                height: AppSpacing.xxs,
+                                              ),
+                                              Text(
+                                                point.subtitle!,
+                                                style: textTheme.bodyMedium
+                                                    ?.copyWith(
+                                                  color: AppColors.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      const Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                          ),
+                          const SizedBox(height: 12),
+
+                          // Category-specific content
+                          if (point.category == PointCategory.spot)
+                            _buildSpotSection(context),
+                          if (point.category == PointCategory.spring)
+                            _buildSpringSection(context),
+                          if (point.category == PointCategory.cache)
+                            _buildCacheSection(context),
+
+                          if (point.description != null &&
+                              point.description!.isNotEmpty) ...<Widget>[
+                            const SizedBox(height: 12),
                             Text(
-                              'Скопировать',
-                              style: textTheme.labelMedium?.copyWith(
-                                color: _accentColor,
+                              point.description!,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyLarge?.copyWith(
+                                color: AppColors.textPrimary,
                               ),
                             ),
                           ],
-                        ),
+
+                          const SizedBox(height: 12),
+                          // Coordinates one-tap copy chip (>= 48dp, explicit Semantics & ripple)
+                          Semantics(
+                            button: true,
+                            excludeSemantics: true,
+                            label:
+                                'Скопировать координаты ${point.lat.toStringAsFixed(5)}, '
+                                '${point.lng.toStringAsFixed(5)}',
+                            child: Material(
+                              color: AppColors.bgCanvas,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                side: const BorderSide(
+                                  color: AppColors.borderSubtle,
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () => _copyCoordinates(context),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
+                                    child: Row(
+                                      children: <Widget>[
+                                        const Icon(
+                                          Icons.pin_drop_outlined,
+                                          size: 18,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            '${point.lat.toStringAsFixed(5)}, '
+                                            '${point.lng.toStringAsFixed(5)}',
+                                            style: AppTypography.tabularLabel(
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Скопировать',
+                                          style:
+                                              textTheme.labelMedium?.copyWith(
+                                            color: _accentColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          // Emergency safety action strictly for Tea Caches (exact 16dp separation)
+                          if (point.category == PointCategory.cache) ...<Widget>[
+                            const SizedBox(height: AppSpacing.md),
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                final delivered =
+                                    await EmergencyCacheAlertDialog.show(
+                                  context,
+                                  cachePoint: point,
+                                  onConfirmHide: (details) =>
+                                      onReportSuspiciousCache(point, details),
+                                );
+                                if (delivered != null && context.mounted) {
+                                  _showSnack(
+                                    context,
+                                    delivered
+                                        ? 'Тайник скрыт с карты и передан модераторам. Спасибо за внимательность.'
+                                        : 'Тайник скрыт на этом устройстве. При появлении сети отправьте сигнал повторно.',
+                                  );
+                                }
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.dangerDark,
+                                backgroundColor: AppColors.dangerSoft,
+                                side: BorderSide(
+                                  color: AppColors.dangerDark
+                                      .withValues(alpha: 0.55),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.report_problem_rounded,
+                                size: 20,
+                                color: AppColors.dangerDark,
+                              ),
+                              label:
+                                  const Text('Подозрительный предмет / Опасно'),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                  ),
-                ),
-              ),
-              // Emergency safety action strictly for Tea Caches (exact 16dp separation)
-              if (point.category == PointCategory.cache) ...<Widget>[
-                const SizedBox(height: AppSpacing.md),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final delivered = await EmergencyCacheAlertDialog.show(
-                      context,
-                      cachePoint: point,
-                      onConfirmHide: (details) =>
-                          onReportSuspiciousCache(point, details),
-                    );
-                    if (delivered != null && context.mounted) {
-                      _showSnack(
-                        context,
-                        delivered
-                            ? 'Тайник скрыт с карты и передан модераторам. Спасибо за внимательность.'
-                            : 'Тайник скрыт на этом устройстве. При появлении сети отправьте сигнал повторно.',
-                      );
-                    }
-                  },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.dangerDark,
-                    backgroundColor: AppColors.dangerSoft,
-                    side: BorderSide(
-                      color: AppColors.dangerDark.withValues(alpha: 0.55),
-                    ),
-                  ),
-                  icon: const Icon(
-                    Icons.report_problem_rounded,
-                    size: 20,
-                    color: AppColors.dangerDark,
-                  ),
-                  label: const Text('Подозрительный предмет / Опасно'),
-                ),
-              ],
-                  ],
-                ),
-              ),
                   ],
                 ),
               ),
@@ -342,42 +399,70 @@ class PointPreviewSheet extends StatelessWidget {
             const Divider(),
             Padding(
               padding: AppSpacing.sheetFooterPadding,
-              child: MediaQuery.textScalerOf(context).scale(14) > 18
+              child: isLargeText
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         FilledButton.icon(
-                          onPressed: () => _openExternalRoute(context),
+                          onPressed: onOpenDetail,
                           style: FilledButton.styleFrom(
                             backgroundColor: _accentColor,
                             foregroundColor: AppColors.surfacePrimary,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
                           ),
-                          icon: const Icon(Icons.directions_rounded, size: 20),
-                          label: const Text('Маршрут'),
+                          icon: const Icon(Icons.open_in_full_rounded, size: 20),
+                          label: const Text('Подробнее'),
                         ),
-                        const SizedBox(height: 8),
-                        OutlinedButton.icon(
-                          onPressed: onToggleOffline,
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
+                        const SizedBox(height: AppSpacing.xs),
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => NavigatorChooserSheet.show(
+                                  context,
+                                  title: point.title,
+                                  lat: point.lat,
+                                  lng: point.lng,
+                                ),
+                                icon: const Icon(
+                                  Icons.directions_rounded,
+                                  size: 20,
+                                ),
+                                label: const Text('Маршрут'),
+                              ),
                             ),
-                          ),
-                          icon: Icon(
-                            isSavedOffline
-                                ? Icons.offline_pin_rounded
-                                : Icons.download_for_offline_outlined,
-                            size: 20,
-                            color: isSavedOffline
-                                ? AppColors.success
-                                : AppColors.textPrimary,
-                          ),
-                          label: Text(isSavedOffline ? 'В офлайне' : 'Офлайн'),
+                            const SizedBox(width: AppSpacing.xs),
+                            Semantics(
+                              button: true,
+                              toggled: isSavedOffline,
+                              label: isSavedOffline
+                                  ? 'Убрать из «Офлайн»'
+                                  : 'Сохранить в «Офлайн»',
+                              excludeSemantics: true,
+                              child: Tooltip(
+                                message: isSavedOffline
+                                    ? 'Убрать из «Офлайн»'
+                                    : 'Сохранить в «Офлайн»',
+                                child: OutlinedButton(
+                                  onPressed: onToggleOffline,
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.sm,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    isSavedOffline
+                                        ? Icons.offline_pin_rounded
+                                        : Icons.download_for_offline_outlined,
+                                    size: 22,
+                                    color: isSavedOffline
+                                        ? AppColors.success
+                                        : AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     )
@@ -385,7 +470,7 @@ class PointPreviewSheet extends StatelessWidget {
                       children: <Widget>[
                         Expanded(
                           child: FilledButton.icon(
-                            onPressed: () => _openExternalRoute(context),
+                            onPressed: onOpenDetail,
                             style: FilledButton.styleFrom(
                               backgroundColor: _accentColor,
                               foregroundColor: AppColors.surfacePrimary,
@@ -394,31 +479,64 @@ class PointPreviewSheet extends StatelessWidget {
                                 vertical: 12,
                               ),
                             ),
-                            icon: const Icon(Icons.directions_rounded, size: 20),
-                            label: const Text('Маршрут'),
+                            icon: const Icon(
+                              Icons.open_in_full_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Подробнее'),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppSpacing.xs),
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: onToggleOffline,
+                            onPressed: () => NavigatorChooserSheet.show(
+                              context,
+                              title: point.title,
+                              lat: point.lat,
+                              lng: point.lng,
+                            ),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 12,
                               ),
                             ),
-                            icon: Icon(
-                              isSavedOffline
-                                  ? Icons.offline_pin_rounded
-                                  : Icons.download_for_offline_outlined,
+                            icon: const Icon(
+                              Icons.directions_rounded,
                               size: 20,
-                              color: isSavedOffline
-                                  ? AppColors.success
-                                  : AppColors.textPrimary,
                             ),
-                            label: Text(
-                              isSavedOffline ? 'В офлайне' : 'Офлайн',
+                            label: const Text('Маршрут'),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Semantics(
+                          button: true,
+                          toggled: isSavedOffline,
+                          label: isSavedOffline
+                              ? 'Убрать из «Офлайн»'
+                              : 'Сохранить в «Офлайн»',
+                          excludeSemantics: true,
+                          child: Tooltip(
+                            message: isSavedOffline
+                                ? 'Убрать из «Офлайн»'
+                                : 'Сохранить в «Офлайн»',
+                            child: OutlinedButton(
+                              onPressed: onToggleOffline,
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                ),
+                              ),
+                              child: Icon(
+                                isSavedOffline
+                                    ? Icons.offline_pin_rounded
+                                    : Icons.download_for_offline_outlined,
+                                size: 22,
+                                color: isSavedOffline
+                                    ? AppColors.success
+                                    : AppColors.textPrimary,
+                              ),
                             ),
                           ),
                         ),
@@ -536,7 +654,7 @@ class PointPreviewSheet extends StatelessWidget {
                 label: 'Минерализация (PPM)',
                 value: ppmText,
                 unit: point.latestPpm != null ? 'мг/л' : 'замеров',
-                accent: AppColors.springPrimary,
+                accent: AppColors.springDark,
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -545,7 +663,7 @@ class PointPreviewSheet extends StatelessWidget {
                 label: 'Кислотность (pH)',
                 value: phText,
                 unit: point.latestPh != null ? 'нейтрал. 7.0' : 'замеров',
-                accent: AppColors.springPrimary,
+                accent: AppColors.springDark,
               ),
             ),
           ],
@@ -666,7 +784,7 @@ class PointPreviewSheet extends StatelessWidget {
                     ? AppColors.warningSoft
                     : AppColors.successSoft,
                 foreground: point.cacheStatus!.needsAttention
-                    ? AppColors.warning
+                    ? AppColors.eighthCupText
                     : AppColors.success,
               ),
             if (radius != null)
@@ -824,10 +942,7 @@ class _PillBadge extends StatelessWidget {
         );
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xxs,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(99),
@@ -836,7 +951,7 @@ class _PillBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(icon, size: 14, color: foreground),
-          const SizedBox(width: AppSpacing.xxs),
+          const SizedBox(width: 5),
           Flexible(
             child: Text(
               label,

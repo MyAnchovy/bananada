@@ -1,8 +1,12 @@
+import 'package:bananada/data/repositories/point_repository.dart';
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
+import 'package:bananada/ui/core/widgets/auth_email_otp_sheet.dart';
+import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
+import 'package:bananada/ui/features/point_create/views/create_point_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,14 +17,18 @@ enum _OfflineSegment {
 }
 
 /// Tab 2 («Офлайн»): saved offline cards with 2x2 km micro-maps & GPS compass,
-/// private personal spots, and Outbox drafts queue scaffold for Stage 6.
+/// private personal spots (live for signed-in users), and Outbox drafts queue.
 class OfflineScreen extends StatefulWidget {
   const OfflineScreen({
     required this.mapViewModel,
+    required this.authViewModel,
+    required this.pointRepository,
     super.key,
   });
 
   final MapViewModel mapViewModel;
+  final AuthViewModel authViewModel;
+  final PointRepository pointRepository;
 
   @override
   State<OfflineScreen> createState() => _OfflineScreenState();
@@ -28,10 +36,74 @@ class OfflineScreen extends StatefulWidget {
 
 class _OfflineScreenState extends State<OfflineScreen> {
   _OfflineSegment _selectedSegment = _OfflineSegment.offline;
+  String? _loadedPrivateUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.authViewModel.addListener(_onAuthChanged);
+    _maybeLoadPrivatePoints();
+  }
+
+  @override
+  void didUpdateWidget(covariant OfflineScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.authViewModel != widget.authViewModel) {
+      oldWidget.authViewModel.removeListener(_onAuthChanged);
+      widget.authViewModel.addListener(_onAuthChanged);
+      _loadedPrivateUserId = null;
+      _maybeLoadPrivatePoints();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.authViewModel.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+
+  void _onAuthChanged() {
+    final currentUserId = widget.authViewModel.userId;
+    if (currentUserId == null) {
+      _loadedPrivateUserId = null;
+      widget.mapViewModel.clearMyPrivatePoints();
+    } else if (_loadedPrivateUserId != currentUserId) {
+      _maybeLoadPrivatePoints();
+    }
+  }
+
+  void _maybeLoadPrivatePoints() {
+    final currentUserId = widget.authViewModel.userId;
+    if (currentUserId == null || _loadedPrivateUserId == currentUserId) {
+      return;
+    }
+    _loadedPrivateUserId = currentUserId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.mapViewModel.loadMyPrivatePoints(widget.pointRepository);
+      }
+    });
+  }
 
   void _openPointOnMap(MapPoint point) {
     widget.mapViewModel.focusOnPoint(point);
     context.go('/map');
+  }
+
+  void _openPointDetail(MapPoint point) {
+    context.push('/point/${point.id}', extra: point);
+  }
+
+  Future<void> _signInForPrivate() async {
+    final signedIn = await AuthEmailOtpSheet.show(
+      context,
+      authViewModel: widget.authViewModel,
+      reasonText: 'Войдите по Email, чтобы видеть и сохранять личные точки.',
+    );
+    if (signedIn && mounted) {
+      _loadedPrivateUserId = widget.authViewModel.userId;
+      await widget.mapViewModel.loadMyPrivatePoints(widget.pointRepository);
+    }
   }
 
   void _showCompassPreview(MapPoint point) {
@@ -116,35 +188,77 @@ class _OfflineScreenState extends State<OfflineScreen> {
         title: const Text('Офлайн и сохранённое'),
       ),
       body: ListenableBuilder(
-        listenable: widget.mapViewModel,
+        listenable: Listenable.merge(<Listenable>[
+          widget.mapViewModel,
+          widget.authViewModel,
+        ]),
         builder: (context, _) {
           final savedPoints = widget.mapViewModel.savedOfflinePoints;
+          final privatePoints = widget.mapViewModel.myPrivatePoints;
           final limit = widget.mapViewModel.offlineLimit;
+          final isLargeText = MediaQuery.textScalerOf(context).scale(14) > 18;
 
           return ListView(
             padding: AppSpacing.screenListPadding,
             children: <Widget>[
-              SegmentedButton<_OfflineSegment>(
-                showSelectedIcon: false,
-                segments: const <ButtonSegment<_OfflineSegment>>[
-                  ButtonSegment<_OfflineSegment>(
-                    value: _OfflineSegment.offline,
-                    label: Text('Офлайн'),
-                  ),
-                  ButtonSegment<_OfflineSegment>(
-                    value: _OfflineSegment.privateSpots,
-                    label: Text('Личные'),
-                  ),
-                  ButtonSegment<_OfflineSegment>(
-                    value: _OfflineSegment.drafts,
-                    label: Text('Черновики'),
-                  ),
-                ],
-                selected: <_OfflineSegment>{_selectedSegment},
-                onSelectionChanged: (selection) {
-                  setState(() => _selectedSegment = selection.first);
-                },
-              ),
+              if (isLargeText)
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: <Widget>[
+                    ChoiceChip(
+                      label: const Text('Офлайн'),
+                      selected: _selectedSegment == _OfflineSegment.offline,
+                      onSelected: (_) => setState(
+                        () => _selectedSegment = _OfflineSegment.offline,
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Личные'),
+                      selected:
+                          _selectedSegment == _OfflineSegment.privateSpots,
+                      onSelected: (_) {
+                        setState(
+                          () => _selectedSegment = _OfflineSegment.privateSpots,
+                        );
+                        _maybeLoadPrivatePoints();
+                      },
+                    ),
+                    ChoiceChip(
+                      label: const Text('Черновики'),
+                      selected: _selectedSegment == _OfflineSegment.drafts,
+                      onSelected: (_) => setState(
+                        () => _selectedSegment = _OfflineSegment.drafts,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                SegmentedButton<_OfflineSegment>(
+                  showSelectedIcon: false,
+                  segments: const <ButtonSegment<_OfflineSegment>>[
+                    ButtonSegment<_OfflineSegment>(
+                      value: _OfflineSegment.offline,
+                      label: Text('Офлайн'),
+                    ),
+                    ButtonSegment<_OfflineSegment>(
+                      value: _OfflineSegment.privateSpots,
+                      label: Text('Личные'),
+                    ),
+                    ButtonSegment<_OfflineSegment>(
+                      value: _OfflineSegment.drafts,
+                      label: Text('Черновики'),
+                    ),
+                  ],
+                  selected: <_OfflineSegment>{_selectedSegment},
+                  onSelectionChanged: (selection) {
+                    final next = selection.first;
+                    setState(() => _selectedSegment = next);
+                    if (next == _OfflineSegment.privateSpots) {
+                      _maybeLoadPrivatePoints();
+                    }
+                  },
+                ),
               const SizedBox(height: AppSpacing.md),
               if (_selectedSegment == _OfflineSegment.offline) ...<Widget>[
                 _OfflineHeaderSummary(
@@ -180,25 +294,15 @@ class _OfflineScreenState extends State<OfflineScreen> {
                       point: point,
                       onOpenMap: () => _openPointOnMap(point),
                       onOpenCompass: () => _showCompassPreview(point),
-                      onRemove: () => widget.mapViewModel.toggleOfflineSave(point),
+                      onRemove: () =>
+                          widget.mapViewModel.toggleOfflineSave(point),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                   ],
                 ],
               ],
               if (_selectedSegment == _OfflineSegment.privateSpots)
-                _EmptyFeatureCard(
-                  icon: Icons.lock_outline_rounded,
-                  accent: AppColors.privatePrimary,
-                  softBg: AppColors.privateSoft,
-                  title: 'Личные приватные точки',
-                  body:
-                      'Ваши укромные поляны и любимые подходы к воде, которые видны '
-                      'только вам. Приватные точки хранятся отдельно и никогда не '
-                      'раскрываются другим пользователям.',
-                  ctaLabel: 'Перейти в профиль',
-                  onPressed: () => context.go('/profile'),
-                ),
+                ..._buildPrivateSection(context, textTheme, privatePoints),
               if (_selectedSegment == _OfflineSegment.drafts)
                 _EmptyFeatureCard(
                   icon: Icons.outbox_rounded,
@@ -215,6 +319,174 @@ class _OfflineScreenState extends State<OfflineScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  List<Widget> _buildPrivateSection(
+    BuildContext context,
+    TextTheme textTheme,
+    List<MapPoint> privatePoints,
+  ) {
+    if (!widget.authViewModel.isSignedIn) {
+      return <Widget>[
+        _EmptyFeatureCard(
+          icon: Icons.lock_outline_rounded,
+          accent: AppColors.privatePrimary,
+          softBg: AppColors.privateSoft,
+          title: 'Личные приватные точки',
+          body:
+              'Ваши укромные поляны и любимые подходы к воде, которые видны '
+              'только вам. Войдите по Email, чтобы сохранять личные точки '
+              'в своём облачном пространстве.',
+          ctaLabel: 'Войти по Email',
+          onPressed: _signInForPrivate,
+        ),
+      ];
+    }
+
+    if (widget.mapViewModel.isLoadingPrivatePoints && privatePoints.isEmpty) {
+      return const <Widget>[
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+          child: Center(
+            child: CircularProgressIndicator(color: AppColors.privatePrimary),
+          ),
+        ),
+      ];
+    }
+
+    return <Widget>[
+      FilledButton.icon(
+        onPressed: () => context.push(
+          '/create-point',
+          extra: CreatePointArgs(
+            initialCenter: widget.mapViewModel.userLocation ??
+                MapViewModel.defaultCenter,
+            initialIsPrivate: true,
+          ),
+        ),
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.privatePrimary,
+        ),
+        icon: const Icon(Icons.add_location_alt_rounded, size: 20),
+        label: const Text('Добавить личную точку'),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      if (privatePoints.isEmpty)
+        _EmptyFeatureCard(
+          icon: Icons.lock_outline_rounded,
+          accent: AppColors.privatePrimary,
+          softBg: AppColors.privateSoft,
+          title: 'Личных точек пока нет',
+          body:
+              'Создайте точку в режиме «Только мне»: она не появится в общей '
+              'ленте и будет видна на карте только вам.',
+          ctaLabel: 'Обновить список',
+          onPressed: () =>
+              widget.mapViewModel.loadMyPrivatePoints(widget.pointRepository),
+        )
+      else ...<Widget>[
+        for (final point in privatePoints) ...<Widget>[
+          _PrivatePointCard(
+            point: point,
+            onOpenDetail: () => _openPointDetail(point),
+            onOpenMap: () => _openPointOnMap(point),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+      ],
+    ];
+  }
+}
+
+class _PrivatePointCard extends StatelessWidget {
+  const _PrivatePointCard({
+    required this.point,
+    required this.onOpenDetail,
+    required this.onOpenMap,
+  });
+
+  final MapPoint point;
+  final VoidCallback onOpenDetail;
+  final VoidCallback onOpenMap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Card(
+      child: Padding(
+        padding: AppSpacing.cardPadding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.lock_outline_rounded,
+                  size: 16,
+                  color: AppColors.privatePrimary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  point.category.label,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: AppColors.privatePrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(point.title, style: textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              '${point.lat.toStringAsFixed(5)}, ${point.lng.toStringAsFixed(5)}',
+              style: AppTypography.tabularLabel(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Builder(
+              builder: (context) {
+                final isLargeText =
+                    MediaQuery.textScalerOf(context).scale(14) > 18;
+                final openBtn = FilledButton.icon(
+                  onPressed: onOpenDetail,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.privatePrimary,
+                  ),
+                  icon: const Icon(Icons.open_in_full_rounded, size: 18),
+                  label: const Text('Открыть'),
+                );
+                final mapBtn = OutlinedButton.icon(
+                  onPressed: onOpenMap,
+                  icon: const Icon(Icons.map_outlined, size: 20),
+                  label: const Text('На карте'),
+                );
+                if (isLargeText) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      openBtn,
+                      const SizedBox(height: AppSpacing.xs),
+                      mapBtn,
+                    ],
+                  );
+                }
+                return Row(
+                  children: <Widget>[
+                    Expanded(child: openBtn),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(child: mapBtn),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -359,25 +631,39 @@ class _SavedOfflinePointCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: onOpenCompass,
-                    style: FilledButton.styleFrom(backgroundColor: _accent),
-                    icon: const Icon(Icons.explore_rounded, size: 20),
-                    label: const Text('Компас'),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onOpenMap,
-                    icon: const Icon(Icons.map_outlined, size: 20),
-                    label: const Text('На карте'),
-                  ),
-                ),
-              ],
+            Builder(
+              builder: (context) {
+                final isLargeText =
+                    MediaQuery.textScalerOf(context).scale(14) > 18;
+                final compassBtn = FilledButton.icon(
+                  onPressed: onOpenCompass,
+                  style: FilledButton.styleFrom(backgroundColor: _accent),
+                  icon: const Icon(Icons.explore_rounded, size: 20),
+                  label: const Text('Компас'),
+                );
+                final mapBtn = OutlinedButton.icon(
+                  onPressed: onOpenMap,
+                  icon: const Icon(Icons.map_outlined, size: 20),
+                  label: const Text('На карте'),
+                );
+                if (isLargeText) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      compassBtn,
+                      const SizedBox(height: AppSpacing.xs),
+                      mapBtn,
+                    ],
+                  );
+                }
+                return Row(
+                  children: <Widget>[
+                    Expanded(child: compassBtn),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(child: mapBtn),
+                  ],
+                );
+              },
             ),
           ],
         ),

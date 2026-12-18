@@ -50,6 +50,7 @@ final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.bgCanvas,
       textTheme: textTheme,
@@ -127,9 +128,9 @@ final class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.surfacePrimary,
+        backgroundColor: AppColors.bgCanvas,
         selectedColor: AppColors.spotSoft,
-        side: const BorderSide(color: AppColors.borderSubtle),
+        side: const BorderSide(color: AppColors.borderInteractive),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
         ),

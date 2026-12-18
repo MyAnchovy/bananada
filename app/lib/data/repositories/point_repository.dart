@@ -1,0 +1,334 @@
+import 'package:bananada/data/services/demo_seed_points.dart';
+import 'package:bananada/data/services/supabase_point_service.dart';
+import 'package:bananada/domain/models/map_point.dart';
+import 'package:bananada/domain/models/point_detail.dart';
+
+/// Repository contract for point details, point creation, and user contributions.
+abstract interface class PointRepository {
+  Future<PointDetail?> fetchPointDetail(
+    String pointId, {
+    MapPoint? fallbackPoint,
+  });
+
+  Future<List<NearbyDuplicate>> checkNearbyDuplicate({
+    required double lng,
+    required double lat,
+    required PointCategory category,
+  });
+
+  Future<String> createSpotOrSpring(CreatePointRequest request);
+
+  Future<SpotCheckin> createSpotCheckin({
+    required String pointId,
+    required String clientUuid,
+    String? teaName,
+    String? notes,
+    UploadedPhoto? photo,
+    DateTime? checkedDate,
+  });
+
+  Future<MeasurementSubmissionResult> addSpringMeasurement({
+    required String pointId,
+    required String clientUuid,
+    int? ppm,
+    double? ph,
+    List<String> tasteTags = const <String>[],
+    String? notes,
+  });
+
+  Future<void> addSpringTeaReview({
+    required String pointId,
+    required TeaCategory teaCategory,
+    required TeaRating rating,
+    required String clientUuid,
+    String? teaName,
+    String? notes,
+  });
+
+  Future<void> addPointPhoto({
+    required String pointId,
+    required UploadedPhoto photo,
+    int sortOrder = 0,
+  });
+
+  Future<void> addComment({
+    required String pointId,
+    required String body,
+    required String clientUuid,
+  });
+
+  Future<void> softDeleteOwnRecord({
+    required String table,
+    required String id,
+  });
+
+  Future<List<MapPoint>> fetchMyPrivatePoints();
+}
+
+/// Default [PointRepository] backed by [SupabasePointService] with rich
+/// synthesized detail views for offline/demo preview points.
+class DefaultPointRepository implements PointRepository {
+  DefaultPointRepository({
+    required this._service,
+  });
+
+  final SupabasePointService _service;
+
+  @override
+  Future<PointDetail?> fetchPointDetail(
+    String pointId, {
+    MapPoint? fallbackPoint,
+  }) async {
+    final isDemoPoint =
+        (fallbackPoint?.isDemo ?? false) || pointId.startsWith('demo-');
+
+    if (!isDemoPoint && _service.isAvailable) {
+      final live = await _service.fetchPointDetail(pointId);
+      if (live != null) {
+        return live;
+      }
+    }
+
+    final seedPoint = fallbackPoint ??
+        DemoSeedPoints.moscowPreview
+            .where((item) => item.id == pointId)
+            .firstOrNull;
+    if (seedPoint == null) {
+      return null;
+    }
+    return _synthesizeDemoDetail(seedPoint);
+  }
+
+  @override
+  Future<List<NearbyDuplicate>> checkNearbyDuplicate({
+    required double lng,
+    required double lat,
+    required PointCategory category,
+  }) {
+    return _service.checkNearbyDuplicate(
+      lng: lng,
+      lat: lat,
+      category: category,
+    );
+  }
+
+  @override
+  Future<String> createSpotOrSpring(CreatePointRequest request) {
+    return _service.createSpotOrSpring(request);
+  }
+
+  @override
+  Future<SpotCheckin> createSpotCheckin({
+    required String pointId,
+    required String clientUuid,
+    String? teaName,
+    String? notes,
+    UploadedPhoto? photo,
+    DateTime? checkedDate,
+  }) {
+    return _service.createSpotCheckin(
+      pointId: pointId,
+      clientUuid: clientUuid,
+      teaName: teaName,
+      notes: notes,
+      photo: photo,
+      checkedDate: checkedDate,
+    );
+  }
+
+  @override
+  Future<MeasurementSubmissionResult> addSpringMeasurement({
+    required String pointId,
+    required String clientUuid,
+    int? ppm,
+    double? ph,
+    List<String> tasteTags = const <String>[],
+    String? notes,
+  }) {
+    return _service.addSpringMeasurement(
+      pointId: pointId,
+      clientUuid: clientUuid,
+      ppm: ppm,
+      ph: ph,
+      tasteTags: tasteTags,
+      notes: notes,
+    );
+  }
+
+  @override
+  Future<void> addSpringTeaReview({
+    required String pointId,
+    required TeaCategory teaCategory,
+    required TeaRating rating,
+    required String clientUuid,
+    String? teaName,
+    String? notes,
+  }) {
+    return _service.addSpringTeaReview(
+      pointId: pointId,
+      teaCategory: teaCategory,
+      rating: rating,
+      clientUuid: clientUuid,
+      teaName: teaName,
+      notes: notes,
+    );
+  }
+
+  @override
+  Future<void> addPointPhoto({
+    required String pointId,
+    required UploadedPhoto photo,
+    int sortOrder = 0,
+  }) {
+    return _service.addPointPhoto(
+      pointId: pointId,
+      photo: photo,
+      sortOrder: sortOrder,
+    );
+  }
+
+  @override
+  Future<void> addComment({
+    required String pointId,
+    required String body,
+    required String clientUuid,
+  }) {
+    return _service.addComment(
+      pointId: pointId,
+      body: body,
+      clientUuid: clientUuid,
+    );
+  }
+
+  @override
+  Future<void> softDeleteOwnRecord({
+    required String table,
+    required String id,
+  }) {
+    return _service.softDeleteOwnRecord(table: table, id: id);
+  }
+
+  @override
+  Future<List<MapPoint>> fetchMyPrivatePoints() {
+    return _service.fetchMyPrivatePoints();
+  }
+
+  PointDetail _synthesizeDemoDetail(MapPoint point) {
+    if (point.category == PointCategory.spot) {
+      return PointDetail(
+        point: point,
+        authorName: 'Восьмая\u00A0чаша',
+        authorTrust: TrustLevel.keeper,
+        confirmationsCount: point.isVerifiedBy8Cha ? 12 : 3,
+        spotDetails: SpotDetails(
+          pointId: point.id,
+          locationKind: point.isVerifiedBy8Cha
+              ? SpotLocationKind.shore
+              : SpotLocationKind.park,
+          heatLevel: point.heatLevel ?? HeatLevel.thermosOnly,
+          silenceLevel: point.silenceLevel ?? SilenceLevel.calm,
+          hasBench: !point.isVerifiedBy8Cha,
+          hasWindProtection: point.isVerifiedBy8Cha,
+          hasWaterNearby: true,
+          seasonality: SeasonalityKind.allYear,
+        ),
+        checkins: <SpotCheckin>[
+          SpotCheckin(
+            id: '${point.id}-checkin-1',
+            pointId: point.id,
+            checkedDate: '2026-12-16',
+            authorName: 'Александр',
+            authorTrust: TrustLevel.keeper,
+            teaName: 'Старый шу пуэр 2018',
+            notes: 'Тихое морозное утро, вода с родника дала мягкий густой настой.',
+          ),
+        ],
+        comments: <PointComment>[
+          PointComment(
+            id: '${point.id}-comment-1',
+            pointId: point.id,
+            body: 'Удобная тропинка от остановки, лучше приходить до 10 утра.',
+            createdAt: DateTime.utc(2026, 12, 15, 11, 20),
+            authorName: 'Мария',
+            authorTrust: TrustLevel.trusted,
+          ),
+        ],
+      );
+    }
+
+    if (point.category == PointCategory.spring) {
+      final hasMetrics = point.latestPpm != null || point.latestPh != null;
+      return PointDetail(
+        point: point,
+        authorName: point.isOsmRaw ? 'OpenStreetMap' : 'Восьмая\u00A0чаша',
+        authorTrust: point.isOsmRaw ? TrustLevel.newcomer : TrustLevel.keeper,
+        confirmationsCount: point.isOsmRaw ? 0 : 18,
+        springDetails: SpringDetails(
+          pointId: point.id,
+          sesStatus: point.isOsmRaw
+              ? SesStatus.unknown
+              : SesStatus.officialPotable,
+          latestPpm: point.latestPpm,
+          latestPh: point.latestPh,
+          latestMeasuredAt: hasMetrics ? point.updatedAt : null,
+        ),
+        measurements: hasMetrics
+            ? <SpringMeasurement>[
+                SpringMeasurement(
+                  id: '${point.id}-meas-1',
+                  pointId: point.id,
+                  createdAt: DateTime.utc(2026, 12, 15, 14, 15),
+                  authorName: 'Александр',
+                  authorTrust: TrustLevel.keeper,
+                  ppm: point.latestPpm,
+                  ph: point.latestPh,
+                  tasteTags: const <String>['Мягкая', 'Сладковатая', 'Без запаха'],
+                  notes: 'Свежий замер TDS-метром после оттепели, поток ровный.',
+                ),
+              ]
+            : const <SpringMeasurement>[],
+        teaReviews: hasMetrics
+            ? <SpringTeaReview>[
+                SpringTeaReview(
+                  id: '${point.id}-review-1',
+                  pointId: point.id,
+                  teaCategory: TeaCategory.lightOolong,
+                  teaName: 'Те Гуань Инь осеннего сбора',
+                  rating: TeaRating.excellent,
+                  notes: 'Аромат звонкий, сладость держится до восьмого пролива.',
+                  createdAt: DateTime.utc(2026, 12, 15, 16, 0),
+                  authorName: 'Илья',
+                  authorTrust: TrustLevel.trusted,
+                ),
+                SpringTeaReview(
+                  id: '${point.id}-review-2',
+                  pointId: point.id,
+                  teaCategory: TeaCategory.whiteTea,
+                  teaName: 'Шоу Мэй 2019',
+                  rating: TeaRating.excellent,
+                  notes: 'Нежно и чисто, без горечи даже в термосе.',
+                  createdAt: DateTime.utc(2026, 12, 14, 12, 30),
+                  authorName: 'Мария',
+                  authorTrust: TrustLevel.trusted,
+                ),
+              ]
+            : const <SpringTeaReview>[],
+      );
+    }
+
+    return PointDetail(
+      point: point,
+      authorName: 'Проверенный участник',
+      authorTrust: TrustLevel.trusted,
+      teaCache: TeaCacheDetails(
+        pointId: point.id,
+        radiusMeters: point.cacheRadiusMeters ?? 0,
+        cacheMode: point.cacheMode,
+        cacheFormat: point.cacheFormat,
+        cacheStatus: point.cacheStatus,
+        publicContentDesc: point.cacheContentsSummary,
+        hintText: point.cacheHint,
+      ),
+    );
+  }
+}
