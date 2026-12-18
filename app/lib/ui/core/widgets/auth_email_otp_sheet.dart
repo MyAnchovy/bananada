@@ -2,12 +2,16 @@ import 'dart:async';
 
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
-import 'package:bananada/ui/core/theme/app_typography.dart';
 import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Fast 2-step passwordless sign-in modal sheet using 6-digit Email OTP.
+enum _EmailAuthTab {
+  password,
+  magicLink,
+}
+
+/// Modal sign-in sheet supporting instant Email + Password sign-in/sign-up
+/// and 1-tap Magic Link via Android deep link (`ru.eightcup.bananada://login-callback`).
 class AuthEmailOtpSheet extends StatefulWidget {
   const AuthEmailOtpSheet({
     required this.authViewModel,
@@ -18,7 +22,7 @@ class AuthEmailOtpSheet extends StatefulWidget {
   final AuthViewModel authViewModel;
   final String? reasonText;
 
-  /// Shows the Email OTP modal sheet and returns `true` when sign-in succeeds.
+  /// Shows the Email sign-in modal sheet and returns `true` when sign-in succeeds.
   static Future<bool> show(
     BuildContext context, {
     required AuthViewModel authViewModel,
@@ -37,7 +41,7 @@ class AuthEmailOtpSheet extends StatefulWidget {
     return result == true || authViewModel.isSignedIn;
   }
 
-  /// Ensures the caller is authenticated, prompting Email OTP only if needed.
+  /// Ensures the caller is authenticated, prompting sign-in only if needed.
   static Future<bool> ensureAuthenticated(
     BuildContext context, {
     required AuthViewModel authViewModel,
@@ -59,21 +63,42 @@ class AuthEmailOtpSheet extends StatefulWidget {
 
 class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
   final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _codeController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _nameController = TextEditingController();
 
-  bool _codeSent = false;
+  _EmailAuthTab _activeTab = _EmailAuthTab.password;
+  bool _isSignUpMode = false;
+  bool _obscurePassword = true;
+  bool _linkSent = false;
   String? _localValidationError;
   int _resendSeconds = 0;
   Timer? _resendTimer;
+  bool _autoClosed = false;
 
   static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   @override
+  void initState() {
+    super.initState();
+    widget.authViewModel.addListener(_onAuthStateChanged);
+  }
+
+  @override
   void dispose() {
+    widget.authViewModel.removeListener(_onAuthStateChanged);
     _resendTimer?.cancel();
     _emailController.dispose();
-    _codeController.dispose();
+    _passwordController.dispose();
+    _nameController.dispose();
     super.dispose();
+  }
+
+  void _onAuthStateChanged() {
+    // Auto-close sheet immediately when a Magic Link deep link completes sign-in.
+    if (widget.authViewModel.isSignedIn && mounted && !_autoClosed) {
+      _autoClosed = true;
+      Navigator.of(context).pop(true);
+    }
   }
 
   void _startCooldown() {
@@ -93,7 +118,59 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
     });
   }
 
-  Future<void> _sendOtp() async {
+  void _switchTab(_EmailAuthTab next) {
+    if (_activeTab == next) {
+      return;
+    }
+    widget.authViewModel.clearError();
+    setState(() {
+      _activeTab = next;
+      _localValidationError = null;
+    });
+  }
+
+  Future<void> _submitPassword() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final name = _nameController.text.trim();
+
+    if (!_emailRegex.hasMatch(email)) {
+      setState(() {
+        _localValidationError = 'Введите корректный адрес электронной почты.';
+      });
+      return;
+    }
+    if (password.length < 6) {
+      setState(() {
+        _localValidationError = 'Пароль должен содержать минимум 6 символов.';
+      });
+      return;
+    }
+    if (_isSignUpMode && name.isNotEmpty && (name.length < 2 || name.length > 50)) {
+      setState(() {
+        _localValidationError = 'Публичное имя должно быть от 2 до 50 символов.';
+      });
+      return;
+    }
+    setState(() => _localValidationError = null);
+
+    final ok = _isSignUpMode
+        ? await widget.authViewModel.signUpWithPassword(
+            email: email,
+            password: password,
+            displayName: name.isEmpty ? null : name,
+          )
+        : await widget.authViewModel.signInWithPassword(
+            email: email,
+            password: password,
+          );
+    if (ok && mounted && !_autoClosed) {
+      _autoClosed = true;
+      Navigator.of(context).pop(true);
+    }
+  }
+
+  Future<void> _sendMagicLink() async {
     final email = _emailController.text.trim();
     if (!_emailRegex.hasMatch(email)) {
       setState(() {
@@ -105,28 +182,8 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
 
     final ok = await widget.authViewModel.sendEmailOtp(email);
     if (ok && mounted) {
-      setState(() => _codeSent = true);
+      setState(() => _linkSent = true);
       _startCooldown();
-    }
-  }
-
-  Future<void> _verifyOtp() async {
-    final email = _emailController.text.trim();
-    final code = _codeController.text.trim();
-    if (code.length != 6) {
-      setState(() {
-        _localValidationError = 'Введите 6-значный код из письма.';
-      });
-      return;
-    }
-    setState(() => _localValidationError = null);
-
-    final ok = await widget.authViewModel.verifyEmailOtp(
-      email: email,
-      code: code,
-    );
-    if (ok && mounted) {
-      Navigator.of(context).pop(true);
     }
   }
 
@@ -134,6 +191,7 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final viewInsets = MediaQuery.viewInsetsOf(context);
+    final isLargeText = MediaQuery.textScalerOf(context).scale(14) > 18;
 
     return SafeArea(
       top: false,
@@ -174,9 +232,13 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
                         child: Semantics(
                           header: true,
                           child: Text(
-                            _codeSent
-                                ? 'Введите код из письма'
-                                : 'Вход по Email',
+                            _activeTab == _EmailAuthTab.magicLink
+                                ? (_linkSent
+                                    ? 'Откройте письмо'
+                                    : 'Вход по ссылке')
+                                : (_isSignUpMode
+                                    ? 'Новый аккаунт'
+                                    : 'Вход по Email'),
                             style: textTheme.titleLarge,
                           ),
                         ),
@@ -190,102 +252,59 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
                       ),
                     ],
                   ),
-                  if (widget.reasonText != null && !_codeSent) ...<Widget>[
+                  if (widget.reasonText != null && !_linkSent) ...<Widget>[
                     const SizedBox(height: AppSpacing.xxs),
                     Text(
                       widget.reasonText!,
                       style: textTheme.bodyMedium,
                     ),
                   ],
-                  if (!_codeSent) ...<Widget>[
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: _emailController,
-                      enabled: !isLoading,
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const <String>[AutofillHints.email],
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _sendOtp(),
-                      decoration: InputDecoration(
-                        labelText: 'Электронная почта',
-                        hintText: 'name@example.com',
-                        prefixIcon: const Icon(Icons.mail_outline_rounded),
-                        filled: true,
-                        fillColor: AppColors.bgCanvas,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Пароль не нужен: отправим одноразовый 6-значный код на почту.',
-                      style: textTheme.bodySmall,
-                    ),
-                  ] else ...<Widget>[
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Код отправлен на ${_emailController.text.trim()}. Проверьте также папку «Спам».',
-                      style: textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: _codeController,
-                      enabled: !isLoading,
-                      keyboardType: TextInputType.number,
-                      autofillHints: const <String>[AutofillHints.oneTimeCode],
-                      maxLength: 6,
-                      inputFormatters: <TextInputFormatter>[
-                        FilteringTextInputFormatter.digitsOnly,
-                      ],
-                      style: AppTypography.metricCard(
-                        color: AppColors.textPrimary,
-                      ),
-                      textAlign: TextAlign.center,
-                      onSubmitted: (_) => _verifyOtp(),
-                      decoration: InputDecoration(
-                        labelText: '6-значный код',
-                        hintText: '000000',
-                        counterText: '',
-                        filled: true,
-                        fillColor: AppColors.bgCanvas,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
+                  const SizedBox(height: AppSpacing.sm),
+
+                  // Mode switcher: instant Password vs 1-tap Magic Link
+                  if (isLargeText)
                     Wrap(
-                      alignment: WrapAlignment.spaceBetween,
                       spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xxs,
+                      runSpacing: AppSpacing.xs,
                       children: <Widget>[
-                        TextButton(
-                          onPressed: isLoading
-                              ? null
-                              : () {
-                                  widget.authViewModel.clearError();
-                                  setState(() {
-                                    _codeSent = false;
-                                    _codeController.clear();
-                                    _localValidationError = null;
-                                  });
-                                },
-                          child: const Text('Изменить почту'),
+                        ChoiceChip(
+                          label: const Text('По паролю'),
+                          selected: _activeTab == _EmailAuthTab.password,
+                          onSelected: (_) => _switchTab(_EmailAuthTab.password),
                         ),
-                        TextButton(
-                          onPressed: (isLoading || _resendSeconds > 0)
-                              ? null
-                              : _sendOtp,
-                          child: Text(
-                            _resendSeconds > 0
-                                ? 'Повторить ($_resendSeconds с)'
-                                : 'Отправить снова',
-                          ),
+                        ChoiceChip(
+                          label: const Text('Ссылка на почту'),
+                          selected: _activeTab == _EmailAuthTab.magicLink,
+                          onSelected: (_) =>
+                              _switchTab(_EmailAuthTab.magicLink),
                         ),
                       ],
+                    )
+                  else
+                    SegmentedButton<_EmailAuthTab>(
+                      showSelectedIcon: false,
+                      segments: const <ButtonSegment<_EmailAuthTab>>[
+                        ButtonSegment<_EmailAuthTab>(
+                          value: _EmailAuthTab.password,
+                          icon: Icon(Icons.lock_outline_rounded, size: 18),
+                          label: Text('По паролю'),
+                        ),
+                        ButtonSegment<_EmailAuthTab>(
+                          value: _EmailAuthTab.magicLink,
+                          icon: Icon(Icons.mark_email_read_outlined, size: 18),
+                          label: Text('Ссылка на почту'),
+                        ),
+                      ],
+                      selected: <_EmailAuthTab>{_activeTab},
+                      onSelectionChanged: (sel) => _switchTab(sel.first),
                     ),
-                  ],
+                  const SizedBox(height: AppSpacing.md),
+
+                  if (_activeTab == _EmailAuthTab.password)
+                    _buildPasswordFields(context, isLoading, textTheme)
+                  else
+                    _buildMagicLinkFields(context, isLoading, textTheme),
+
                   if (errorText != null) ...<Widget>[
                     const SizedBox(height: AppSpacing.sm),
                     Semantics(
@@ -324,27 +343,252 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
                     ),
                   ],
                   const SizedBox(height: AppSpacing.md),
-                  FilledButton(
-                    onPressed: isLoading
-                        ? null
-                        : (_codeSent ? _verifyOtp : _sendOtp),
-                    child: isLoading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.surfacePrimary,
-                            ),
-                          )
-                        : Text(_codeSent ? 'Войти' : 'Получить код'),
-                  ),
+                  if (_activeTab == _EmailAuthTab.password)
+                    FilledButton(
+                      onPressed: isLoading ? null : _submitPassword,
+                      child: isLoading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.surfacePrimary,
+                              ),
+                            )
+                          : Text(_isSignUpMode ? 'Создать аккаунт' : 'Войти'),
+                    )
+                  else if (!_linkSent)
+                    FilledButton(
+                      onPressed: isLoading ? null : _sendMagicLink,
+                      child: isLoading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.surfacePrimary,
+                              ),
+                            )
+                          : const Text('Отправить ссылку для входа'),
+                    ),
                 ],
               ),
             );
           },
         ),
       ),
+    );
+  }
+
+  Widget _buildPasswordFields(
+    BuildContext context,
+    bool isLoading,
+    TextTheme textTheme,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (_isSignUpMode) ...<Widget>[
+          TextField(
+            controller: _nameController,
+            enabled: !isLoading,
+            maxLength: 50,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.next,
+            decoration: InputDecoration(
+              labelText: 'Публичное имя (необязательно)',
+              hintText: 'Например: Александр',
+              prefixIcon: const Icon(Icons.person_outline_rounded),
+              counterText: '',
+              filled: true,
+              fillColor: AppColors.bgCanvas,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        TextField(
+          controller: _emailController,
+          enabled: !isLoading,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const <String>[AutofillHints.email],
+          textInputAction: TextInputAction.next,
+          decoration: InputDecoration(
+            labelText: 'Электронная почта',
+            hintText: 'name@example.com',
+            prefixIcon: const Icon(Icons.mail_outline_rounded),
+            filled: true,
+            fillColor: AppColors.bgCanvas,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        TextField(
+          controller: _passwordController,
+          enabled: !isLoading,
+          obscureText: _obscurePassword,
+          autofillHints: _isSignUpMode
+              ? const <String>[AutofillHints.newPassword]
+              : const <String>[AutofillHints.password],
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submitPassword(),
+          decoration: InputDecoration(
+            labelText: 'Пароль (от 6 символов)',
+            prefixIcon: const Icon(Icons.lock_outline_rounded),
+            suffixIcon: IconButton(
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+              tooltip: _obscurePassword ? 'Показать пароль' : 'Скрыть пароль',
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+              ),
+            ),
+            filled: true,
+            fillColor: AppColors.bgCanvas,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.xs,
+          children: <Widget>[
+            Text(
+              _isSignUpMode ? 'Уже есть аккаунт?' : 'Первый раз в Бананаде?',
+              style: textTheme.bodySmall,
+            ),
+            TextButton(
+              onPressed: isLoading
+                  ? null
+                  : () {
+                      widget.authViewModel.clearError();
+                      setState(() {
+                        _isSignUpMode = !_isSignUpMode;
+                        _localValidationError = null;
+                      });
+                    },
+              child: Text(_isSignUpMode ? 'Войти' : 'Создать аккаунт'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMagicLinkFields(
+    BuildContext context,
+    bool isLoading,
+    TextTheme textTheme,
+  ) {
+    if (!_linkSent) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          TextField(
+            controller: _emailController,
+            enabled: !isLoading,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const <String>[AutofillHints.email],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _sendMagicLink(),
+            decoration: InputDecoration(
+              labelText: 'Электронная почта',
+              hintText: 'name@example.com',
+              prefixIcon: const Icon(Icons.mail_outline_rounded),
+              filled: true,
+              fillColor: AppColors.bgCanvas,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Отправим письмо со ссылкой для быстрого входа. Нажмите на ссылку прямо с этого телефона, и приложение откроется само.',
+            style: textTheme.bodySmall,
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Semantics(
+          container: true,
+          liveRegion: true,
+          child: Container(
+            padding: AppSpacing.cardPadding,
+            decoration: BoxDecoration(
+              color: AppColors.successSoft,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              border: Border.all(
+                color: AppColors.success.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Icon(
+                  Icons.mark_email_read_rounded,
+                  color: AppColors.success,
+                  size: 24,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'Ссылка отправлена на ${_emailController.text.trim()}. '
+                    'Откройте письмо на этом телефоне и нажмите «Sign in»: '
+                    '«Бананада» откроется и войдёт автоматически.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xxs,
+          children: <Widget>[
+            TextButton(
+              onPressed: isLoading
+                  ? null
+                  : () {
+                      widget.authViewModel.clearError();
+                      setState(() {
+                        _linkSent = false;
+                        _localValidationError = null;
+                      });
+                    },
+              child: const Text('Изменить почту'),
+            ),
+            TextButton(
+              onPressed: (isLoading || _resendSeconds > 0)
+                  ? null
+                  : _sendMagicLink,
+              child: Text(
+                _resendSeconds > 0
+                    ? 'Повторить ($_resendSeconds с)'
+                    : 'Отправить снова',
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

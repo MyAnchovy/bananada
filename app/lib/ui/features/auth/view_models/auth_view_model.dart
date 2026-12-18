@@ -110,6 +110,66 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  Future<bool> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    _notifySafe();
+
+    try {
+      final fetched = await _authService.signInWithPassword(
+        email: email,
+        password: password,
+      );
+      if (_isDisposed) {
+        return false;
+      }
+      _userId = _authService.currentUserId ?? fetched?.id;
+      _userEmail = _authService.currentUserEmail ?? email.trim().toLowerCase();
+      _profile = fetched;
+      return true;
+    } on AuthServiceException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } finally {
+      _isLoading = false;
+      _notifySafe();
+    }
+  }
+
+  Future<bool> signUpWithPassword({
+    required String email,
+    required String password,
+    String? displayName,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    _notifySafe();
+
+    try {
+      final fetched = await _authService.signUpWithPassword(
+        email: email,
+        password: password,
+        displayName: displayName,
+      );
+      if (_isDisposed) {
+        return false;
+      }
+      _userId = _authService.currentUserId ?? fetched?.id;
+      _userEmail = _authService.currentUserEmail ?? email.trim().toLowerCase();
+      _profile = fetched;
+      return true;
+    } on AuthServiceException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } finally {
+      _isLoading = false;
+      _notifySafe();
+    }
+  }
+
   Future<String?> updateDisplayName(String displayName) async {
     _isLoading = true;
     _errorMessage = null;

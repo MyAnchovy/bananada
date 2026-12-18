@@ -63,6 +63,7 @@ final class AppLinks {
   static const String appName = 'Бананада';
   static const String brandTagline = 'от проекта «Восьмая\u00A0чаша»';
   static const String packageName = 'ru.eightcup.bananada';
+  static const String authCallbackUrl = 'ru.eightcup.bananada://login-callback';
   static const String logoAssetPath = 'assets/brand/bananada_logo_3a.svg';
 
   static const String telegramChannelUrl = 'https://t.me/eighthbowltea';

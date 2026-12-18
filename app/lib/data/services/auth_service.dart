@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/domain/models/point_detail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -25,6 +26,15 @@ abstract interface class AuthService {
   Future<UserProfile?> verifyEmailOtp({
     required String email,
     required String code,
+  });
+  Future<UserProfile?> signInWithPassword({
+    required String email,
+    required String password,
+  });
+  Future<UserProfile?> signUpWithPassword({
+    required String email,
+    required String password,
+    String? displayName,
   });
   Future<UserProfile?> fetchCurrentProfile();
   Future<UserProfile> updateDisplayName(String displayName);
@@ -80,6 +90,7 @@ class SupabaseAuthService implements AuthService {
       await client.auth
           .signInWithOtp(
             email: normalized,
+            emailRedirectTo: AppLinks.authCallbackUrl,
             shouldCreateUser: true,
           )
           .timeout(requestTimeout);
@@ -126,6 +137,87 @@ class SupabaseAuthService implements AuthService {
     } catch (_) {
       throw const AuthServiceException(
         'Не удалось проверить код. Попробуйте ещё раз.',
+      );
+    }
+  }
+
+  @override
+  Future<UserProfile?> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    final client = _client;
+    if (client == null) {
+      throw const AuthServiceException(
+        'Облако не подключено. Для входа запустите приложение с ключами Supabase.',
+      );
+    }
+
+    final normalized = email.trim().toLowerCase();
+    try {
+      await client.auth
+          .signInWithPassword(
+            email: normalized,
+            password: password,
+          )
+          .timeout(requestTimeout);
+      return await fetchCurrentProfile();
+    } on AuthException catch (error) {
+      throw AuthServiceException(_mapAuthError(error.message));
+    } on TimeoutException {
+      throw const AuthServiceException(
+        'Сервер не ответил вовремя. Проверьте интернет и попробуйте снова.',
+      );
+    } catch (_) {
+      throw const AuthServiceException(
+        'Не удалось выполнить вход. Проверьте подключение к сети.',
+      );
+    }
+  }
+
+  @override
+  Future<UserProfile?> signUpWithPassword({
+    required String email,
+    required String password,
+    String? displayName,
+  }) async {
+    final client = _client;
+    if (client == null) {
+      throw const AuthServiceException(
+        'Облако не подключено. Для регистрации запустите приложение с ключами Supabase.',
+      );
+    }
+
+    final normalized = email.trim().toLowerCase();
+    final trimmedName = displayName?.trim();
+    try {
+      final res = await client.auth
+          .signUp(
+            email: normalized,
+            password: password,
+            emailRedirectTo: AppLinks.authCallbackUrl,
+            data: trimmedName != null && trimmedName.length >= 2
+                ? <String, dynamic>{'display_name': trimmedName}
+                : null,
+          )
+          .timeout(requestTimeout);
+      if (res.session == null) {
+        throw const AuthServiceException(
+          'Письмо для подтверждения отправлено на почту. Откройте ссылку в письме.',
+        );
+      }
+      return await fetchCurrentProfile();
+    } on AuthServiceException {
+      rethrow;
+    } on AuthException catch (error) {
+      throw AuthServiceException(_mapAuthError(error.message));
+    } on TimeoutException {
+      throw const AuthServiceException(
+        'Сервер не ответил вовремя. Проверьте интернет и попробуйте снова.',
+      );
+    } catch (_) {
+      throw const AuthServiceException(
+        'Не удалось создать аккаунт. Проверьте подключение к сети.',
       );
     }
   }
@@ -218,11 +310,28 @@ class SupabaseAuthService implements AuthService {
 
   static String _mapAuthError(String raw) {
     final lower = raw.toLowerCase();
-    if (lower.contains('rate limit') || lower.contains('too many') || lower.contains('security purposes')) {
-      return 'Слишком частые запросы кода. Подождите минуту и попробуйте снова.';
+    if (lower.contains('invalid login credentials') ||
+        lower.contains('invalid credentials')) {
+      return 'Неверный email или пароль. Если вы ранее заходили по ссылке из письма, используйте вкладку «Ссылка на почту».';
     }
-    if (lower.contains('expired') || lower.contains('invalid') || lower.contains('otp') || lower.contains('token')) {
-      return 'Неверный или просроченный код. Запросите новый и введите его снова.';
+    if (lower.contains('already registered') ||
+        lower.contains('already exists')) {
+      return 'Эта почта уже зарегистрирована. Переключитесь на «Войти» или войдите по ссылке на почту.';
+    }
+    if (lower.contains('password') &&
+        (lower.contains('least') || lower.contains('short') || lower.contains('weak'))) {
+      return 'Пароль должен содержать минимум 6 символов.';
+    }
+    if (lower.contains('rate limit') ||
+        lower.contains('too many') ||
+        lower.contains('security purposes')) {
+      return 'Слишком частые запросы писем. Подождите немного или войдите по паролю.';
+    }
+    if (lower.contains('expired') ||
+        lower.contains('invalid') ||
+        lower.contains('otp') ||
+        lower.contains('token')) {
+      return 'Неверный или просроченный код. Запросите новую ссылку и попробуйте снова.';
     }
     if (lower.contains('email')) {
       return 'Проверьте правильность адреса электронной почты.';

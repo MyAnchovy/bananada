@@ -1,3 +1,4 @@
+import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/data/repositories/point_repository.dart';
 import 'package:bananada/data/services/location_service.dart';
 import 'package:bananada/data/services/photo_upload_service.dart';
@@ -41,6 +42,19 @@ GoRouter createAppRouter({
   return GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: AppRoutes.map,
+    redirect: (context, state) {
+      if (state.uri.scheme == AppLinks.packageName ||
+          state.uri.host == 'login-callback' ||
+          state.uri.path == '/login-callback') {
+        return AppRoutes.profile;
+      }
+      return null;
+    },
+    errorBuilder: (context, state) => MapScreen(
+      viewModel: mapViewModel,
+      locationService: locationService,
+      tileProvider: tileProvider,
+    ),
     routes: <RouteBase>[
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {

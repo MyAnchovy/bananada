@@ -100,6 +100,32 @@ class _FakeAuthService implements AuthService {
   }
 
   @override
+  Future<UserProfile?> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    signedIn = true;
+    this.email = email;
+    _controller.add('user-1');
+    return fetchCurrentProfile();
+  }
+
+  @override
+  Future<UserProfile?> signUpWithPassword({
+    required String email,
+    required String password,
+    String? displayName,
+  }) async {
+    signedIn = true;
+    this.email = email;
+    if (displayName != null && displayName.trim().isNotEmpty) {
+      this.displayName = displayName.trim();
+    }
+    _controller.add('user-1');
+    return fetchCurrentProfile();
+  }
+
+  @override
   Future<UserProfile?> fetchCurrentProfile() async {
     if (!signedIn) return null;
     return UserProfile(
@@ -498,12 +524,19 @@ void main() {
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(textContrastGuideline));
 
-        await tester.enterText(find.byType(TextField), 'sasha@example.com');
-        await tester.tap(find.text('Получить код'));
+        // Test Magic Link tab first
+        await tester.tap(find.text('Ссылка на почту'));
         await tester.pumpAndSettle();
-        expect(find.text('Введите код из письма'), findsOneWidget);
+        await tester.enterText(find.byType(TextField), 'sasha@example.com');
+        await tester.tap(find.text('Отправить ссылку для входа'));
+        await tester.pumpAndSettle();
+        expect(find.text('Откройте письмо'), findsOneWidget);
 
-        await tester.enterText(find.byType(TextField), '123456');
+        // Switch back to instant Password tab & sign in
+        await tester.tap(find.text('По паролю'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).at(0), 'sasha@example.com');
+        await tester.enterText(find.byType(TextField).at(1), 'secret123');
         await tester.tap(find.text('Войти'));
         await tester.pumpAndSettle();
         expect(authVm.isSignedIn, isTrue);

@@ -342,7 +342,7 @@ class ProfileScreen extends StatelessWidget {
             FilledButton.icon(
               onPressed: () => _openEmailSignIn(context),
               icon: const Icon(Icons.mail_outline_rounded, size: 20),
-              label: const Text('Войти по Email (код)'),
+              label: const Text('Войти по Email'),
             ),
             const SizedBox(height: AppSpacing.sm),
             OutlinedButton.icon(

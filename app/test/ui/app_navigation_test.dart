@@ -119,7 +119,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Гость Бананады'), findsOneWidget);
     expect(find.text('Войти через Telegram'), findsOneWidget);
-    expect(find.text('Войти по Email (код)'), findsOneWidget);
+    expect(find.text('Войти по Email'), findsOneWidget);
   });
 
   testWidgets('About verified points button jumps back to Map with 8Cha filter', (
