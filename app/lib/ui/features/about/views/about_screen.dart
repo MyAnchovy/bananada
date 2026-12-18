@@ -441,7 +441,7 @@ class _AboutScreenState extends State<AboutScreen> {
                           foregroundColor: AppColors.surfacePrimary,
                         ),
                         icon: const Icon(Icons.send_rounded, size: 20),
-                        label: const Text('Telegram-канал «Восьмая чаша»'),
+                        label: const Text('Telegram-канал «Восьмая\u00A0чаша»'),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       OutlinedButton.icon(

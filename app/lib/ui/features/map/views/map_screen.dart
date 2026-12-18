@@ -1,13 +1,15 @@
 import 'dart:async';
 
 import 'package:bananada/core/config/app_env.dart';
-import 'package:bananada/data/repositories/map_repository.dart';
+import 'package:bananada/data/repositories/point_repository.dart';
+import 'package:bananada/data/services/hybrid_search_service.dart';
 import 'package:bananada/data/services/location_service.dart';
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:bananada/ui/features/map/widgets/city_feed_sheet.dart';
+import 'package:bananada/ui/features/map/widgets/hybrid_search_dropdown.dart';
 import 'package:bananada/ui/features/map/widgets/map_marker_pin.dart';
 import 'package:bananada/ui/features/map/widgets/map_overlay_controls.dart';
 import 'package:bananada/ui/features/map/widgets/point_preview_sheet.dart';
@@ -16,6 +18,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Main interactive map screen (`S01`) with live GPS dot, debounced viewport
 /// loading, search, outdoor category filters, branded pins, cache search radius
@@ -24,12 +27,14 @@ class MapScreen extends StatefulWidget {
   const MapScreen({
     required this.viewModel,
     required this.locationService,
+    this.pointRepository,
     this.tileProvider,
     super.key,
   });
 
   final MapViewModel viewModel;
   final LocationService locationService;
+  final PointRepository? pointRepository;
 
   /// Optional custom [TileProvider] (used in widget tests to stay offline).
   final TileProvider? tileProvider;
@@ -44,6 +49,7 @@ class _MapScreenState extends State<MapScreen> {
   bool _isMapReady = false;
   int _lastHandledCameraRevision = 0;
   Timer? _viewportDebounce;
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -70,10 +76,59 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void dispose() {
     _viewportDebounce?.cancel();
+    _searchDebounce?.cancel();
     widget.viewModel.removeListener(_onViewModelChanged);
     _searchController.dispose();
     _mapController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    widget.viewModel.setSearchQuery(value);
+    _searchDebounce?.cancel();
+    if (value.trim().length < 2) {
+      widget.viewModel.clearHybridSearch();
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) {
+        widget.viewModel.runHybridSearch(value);
+      }
+    });
+  }
+
+  void _handleClearSearch() {
+    _searchDebounce?.cancel();
+    widget.viewModel.setSearchQuery('');
+    widget.viewModel.clearHybridSearch();
+  }
+
+  void _handleSelectHybridPoint(MapPoint point) {
+    _searchDebounce?.cancel();
+    FocusScope.of(context).unfocus();
+    widget.viewModel.clearHybridSearch();
+    widget.viewModel.setSearchQuery('');
+    widget.viewModel.focusOnPoint(point);
+    if (AppEnv.isSupabaseConfigured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _refreshCurrentViewport();
+        }
+      });
+    }
+  }
+
+  void _handleSelectHybridPlace(PlaceSearchResult place) {
+    _searchDebounce?.cancel();
+    FocusScope.of(context).unfocus();
+    widget.viewModel.jumpToPlace(place);
+    if (AppEnv.isSupabaseConfigured) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _refreshCurrentViewport();
+        }
+      });
+    }
   }
 
   void _onViewModelChanged() {
@@ -96,14 +151,17 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   void _handleToggleOffline(MapPoint point) {
-    final result = widget.viewModel.toggleOfflineSave(point);
+    final result = widget.viewModel.toggleOfflineSave(
+      point,
+      pointRepository: widget.pointRepository,
+    );
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
     if (result == true) {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            'Карточка «${point.title}» добавлена в раздел «Офлайн» '
-            '(${widget.viewModel.offlineSavedCount}/${widget.viewModel.offlineLimit}).',
+            'Сохраняем «${point.title}» и микро-карту 2×2\u00A0км в «Офлайн» '
+            '(${widget.viewModel.offlineSavedCount}/${widget.viewModel.offlineLimit})...',
           ),
         ),
       );
@@ -156,9 +214,7 @@ class _MapScreenState extends State<MapScreen> {
     if (event is! MapEventMoveEnd) {
       return;
     }
-    if (!AppEnv.isSupabaseConfigured ||
-        widget.viewModel.connectionStatus ==
-            MapConnectionStatus.offlineFallback) {
+    if (!AppEnv.isSupabaseConfigured) {
       return;
     }
     _viewportDebounce?.cancel();
@@ -325,40 +381,208 @@ class _MapScreenState extends State<MapScreen> {
                             child: MapSearchCapsule(
                               controller: _searchController,
                               hasQuery: vm.searchQuery.isNotEmpty,
-                              isLoading: vm.isLoading,
-                              onChanged: vm.setSearchQuery,
-                              onClear: () => vm.setSearchQuery(''),
+                              isLoading: vm.isLoading || vm.isSearchingRemote,
+                              onChanged: _onSearchChanged,
+                              onClear: _handleClearSearch,
                               onRefresh: _refreshCurrentViewport,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Row(
-                              children: <Widget>[
-                                for (final (index, filter)
-                                    in MapFilter.values.indexed) ...<Widget>[
-                                  if (index > 0) const SizedBox(width: 8),
-                                  MapFilterChipButton(
-                                    filter: filter,
-                                    isSelected: vm.activeFilter == filter,
-                                    onTap: () => vm.setFilter(filter),
-                                  ),
+                          if (vm.searchQuery.trim().length >= 2 &&
+                              (vm.isSearchingRemote ||
+                                  vm.hybridSearchResults != null)) ...<Widget>[
+                            const SizedBox(height: 8),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              child: HybridSearchDropdown(
+                                isSearching: vm.isSearchingRemote,
+                                results: vm.hybridSearchResults,
+                                onSelectPoint: _handleSelectHybridPoint,
+                                onSelectPlace: _handleSelectHybridPlace,
+                              ),
+                            ),
+                          ] else ...<Widget>[
+                            const SizedBox(height: 8),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              child: Row(
+                                children: <Widget>[
+                                  for (final (index, filter)
+                                      in MapFilter.values.indexed) ...<Widget>[
+                                    if (index > 0) const SizedBox(width: 8),
+                                    MapFilterChipButton(
+                                      filter: filter,
+                                      isSelected: vm.activeFilter == filter,
+                                      onTap: () => vm.setFilter(filter),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: MapStatusBanner(
-                              connectionStatus: vm.connectionStatus,
-                              isEmptyAfterFilter:
-                                  vm.hasLoadedOnce && visiblePoints.isEmpty,
-                              onResetFilter: vm.resetFilters,
+                            if (vm.shouldShowUpdateBanner &&
+                                vm.updateStatus != null) ...<Widget>[
+                              const SizedBox(height: 8),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                child: Semantics(
+                                  container: true,
+                                  liveRegion: true,
+                                  child: Builder(
+                                    builder: (context) {
+                                      final status = vm.updateStatus!;
+                                      final isLargeText =
+                                          MediaQuery.textScalerOf(context)
+                                                  .scale(14) >
+                                              18;
+                                      final bannerText = status.isRequired
+                                          ? 'Требуется обновление до v${status.latestVersion}'
+                                          : 'Вышла v${status.latestVersion}';
+                                      final updateButton = TextButton(
+                                        style: TextButton.styleFrom(
+                                          foregroundColor:
+                                              AppColors.eighthCupText,
+                                        ),
+                                        onPressed: () {
+                                          final raw = status.updateUrl;
+                                          final target = (raw != null &&
+                                                  raw.startsWith('https://'))
+                                              ? raw
+                                              : AppLinks.telegramChannelUrl;
+                                          final uri = Uri.tryParse(target);
+                                          if (uri != null) {
+                                            launchUrl(
+                                              uri,
+                                              mode: LaunchMode
+                                                  .externalApplication,
+                                            );
+                                          }
+                                        },
+                                        child: const Text('Обновить'),
+                                      );
+                                      final dismissBtn = status.isRequired
+                                          ? null
+                                          : IconButton(
+                                              onPressed: vm.dismissUpdateBanner,
+                                              tooltip:
+                                                  'Скрыть уведомление об обновлении',
+                                              icon: const Icon(
+                                                Icons.close_rounded,
+                                                size: 18,
+                                                color: AppColors.eighthCupText,
+                                              ),
+                                            );
+                                      return Material(
+                                        color: AppColors.eighthCupSoft,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            AppSpacing.radiusMd,
+                                          ),
+                                          side: const BorderSide(
+                                            color: AppColors.eighthCupText,
+                                          ),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: AppSpacing.sm,
+                                            vertical: AppSpacing.xs,
+                                          ),
+                                          child: isLargeText
+                                              ? Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment
+                                                          .stretch,
+                                                  children: <Widget>[
+                                                    Row(
+                                                      children: <Widget>[
+                                                        const Icon(
+                                                          Icons
+                                                              .system_update_rounded,
+                                                          size: 18,
+                                                          color: AppColors
+                                                              .eighthCupText,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: AppSpacing.xs,
+                                                        ),
+                                                        Expanded(
+                                                          child: Text(
+                                                            bannerText,
+                                                            style: Theme.of(
+                                                                    context)
+                                                                .textTheme
+                                                                .labelMedium
+                                                                ?.copyWith(
+                                                                  color: AppColors
+                                                                      .eighthCupText,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                        ?dismissBtn,
+                                                      ],
+                                                    ),
+                                                    Align(
+                                                      alignment:
+                                                          Alignment.centerRight,
+                                                      child: updateButton,
+                                                    ),
+                                                  ],
+                                                )
+                                              : Row(
+                                                  children: <Widget>[
+                                                    const Icon(
+                                                      Icons
+                                                          .system_update_rounded,
+                                                      size: 18,
+                                                      color: AppColors
+                                                          .eighthCupText,
+                                                    ),
+                                                    const SizedBox(
+                                                      width: AppSpacing.xs,
+                                                    ),
+                                                    Expanded(
+                                                      child: Text(
+                                                        bannerText,
+                                                        style: Theme.of(context)
+                                                            .textTheme
+                                                            .labelMedium
+                                                            ?.copyWith(
+                                                              color: AppColors
+                                                                  .eighthCupText,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                    updateButton,
+                                                    ?dismissBtn,
+                                                  ],
+                                                ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 8),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              child: MapStatusBanner(
+                                connectionStatus: vm.connectionStatus,
+                                isEmptyAfterFilter:
+                                    vm.hasLoadedOnce && visiblePoints.isEmpty,
+                                onResetFilter: vm.resetFilters,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
@@ -571,22 +795,27 @@ class _UserLocationDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          color: AppColors.springPrimary.withValues(alpha: 0.22),
-          shape: BoxShape.circle,
-        ),
-        alignment: Alignment.center,
+    return Semantics(
+      label: 'Ваше местоположение',
+      container: true,
+      excludeSemantics: true,
+      child: Center(
         child: Container(
-          width: 14,
-          height: 14,
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
-            color: AppColors.springPrimary,
+            color: AppColors.springPrimary.withValues(alpha: 0.22),
             shape: BoxShape.circle,
-            border: Border.all(color: AppColors.surfacePrimary, width: 2.5),
+          ),
+          alignment: Alignment.center,
+          child: Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+              color: AppColors.springPrimary,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.surfacePrimary, width: 2.5),
+            ),
           ),
         ),
       ),

@@ -19,15 +19,18 @@ import {
   callTelegramApi,
   escapeHtml,
   parsePostgisPoint,
+  randomSixDigitCode,
   readBoundedJson,
   sendTelegramMessage,
   sendTelegramPhoto,
+  sha256Hex,
   timingSafeEqualSecret,
 } from "../_shared/telegram.ts";
 
 interface TelegramUser {
   id: number;
   first_name?: string;
+  last_name?: string;
   username?: string;
 }
 
@@ -153,6 +156,151 @@ async function updateMessageResult(
       reply_markup: { inline_keyboard: [] },
     });
   }
+}
+
+async function handleAuthPrompt(
+  admin: SupabaseClient,
+  botToken: string,
+  chatId: number,
+  token: string,
+): Promise<void> {
+  const normalized = token.trim().toLowerCase();
+  if (!/^auth_[a-f0-9]{32}$/.test(normalized)) {
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      "Ссылка для входа некорректна. Нажмите «Войти через Telegram» в приложении «Бананада» ещё раз.",
+    );
+    return;
+  }
+
+  // Verify the challenge exists and is still pending before showing confirmation buttons
+  const { data: row, error } = await admin
+    .from("auth_challenges")
+    .select("status, expires_at")
+    .eq("challenge_code", normalized)
+    .maybeSingle();
+
+  if (
+    error ||
+    !row ||
+    row.status !== "pending" ||
+    !row.expires_at ||
+    Date.parse(row.expires_at as string) <= Date.now()
+  ) {
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      "Ссылка для входа устарела или уже использована. Нажмите «Войти через Telegram» в приложении «Бананада» ещё раз.",
+    );
+    return;
+  }
+
+  const hexPart = normalized.slice(5);
+  await sendTelegramMessage(
+    botToken,
+    chatId,
+    "🔐 <b>Подтверждение входа в «Бананаду»</b>\n\n" +
+      "Кто-то запросил вход в приложение по этому Telegram-аккаунту.\n" +
+      "Если это действительно вы, нажмите кнопку ниже. Если вы не заходили в приложение, нажмите «Отмена».",
+    {
+      inline_keyboard: [
+        [
+          { text: "✅ Подтвердить вход", callback_data: `ac:${hexPart}` },
+          { text: "❌ Отмена", callback_data: `ax:${hexPart}` },
+        ],
+      ],
+    },
+  );
+}
+
+async function handleAuthCallback(
+  admin: SupabaseClient,
+  botToken: string,
+  cb: TelegramCallbackQuery,
+  action: "ac" | "ax",
+  hexPart: string,
+  answer: (text: string, showAlert?: boolean) => Promise<unknown>,
+): Promise<void> {
+  const challengeCode = `auth_${hexPart}`;
+  const msg = cb.message!;
+
+  if (action === "ax") {
+    await admin.rpc("cancel_telegram_auth_challenge", { p_code: challengeCode });
+    await answer("Вход отменён.");
+    await callTelegramApi(botToken, "editMessageText", {
+      chat_id: msg.chat.id,
+      message_id: msg.message_id,
+      text: "❌ <b>Вход в «Бананаду» отменён.</b>\n\nЕсли это были не вы, ничего делать не нужно: ссылка аннулирована.",
+      parse_mode: "HTML",
+      reply_markup: { inline_keyboard: [] },
+    });
+    return;
+  }
+
+  const backupCode = randomSixDigitCode();
+  const backupCodeHash = await sha256Hex(`${challengeCode}:${backupCode}`);
+  const fullName = [cb.from.first_name, cb.from.last_name]
+    .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+    .join(" ")
+    .trim();
+  const displayName =
+    fullName.length >= 2
+      ? fullName.slice(0, 50)
+      : (cb.from.username ? `@${cb.from.username}`.slice(0, 50) : "Чайный путник");
+
+  const { data, error } = await admin.rpc("verify_telegram_auth_challenge", {
+    p_code: challengeCode,
+    p_telegram_user_id: cb.from.id,
+    p_display_name: displayName,
+    p_backup_code_hash: backupCodeHash,
+  });
+
+  if (error || !data || typeof data !== "object") {
+    console.error("telegram-bot: verify_telegram_auth_challenge failed");
+    await answer("Не удалось подтвердить вход. Попробуйте ещё раз.", true);
+    return;
+  }
+
+  const status = (data as { status?: string }).status;
+  if (status === "banned") {
+    await answer("Аккаунт ограничен модератором.", true);
+    await callTelegramApi(botToken, "editMessageText", {
+      chat_id: msg.chat.id,
+      message_id: msg.message_id,
+      text: "⛔ <b>Вход недоступен:</b> аккаунт ограничен модератором.",
+      parse_mode: "HTML",
+      reply_markup: { inline_keyboard: [] },
+    });
+    return;
+  }
+
+  if (status !== "verified") {
+    await answer("Ссылка устарела или уже использована.", true);
+    await callTelegramApi(botToken, "editMessageText", {
+      chat_id: msg.chat.id,
+      message_id: msg.message_id,
+      text: "⌛ Ссылка для входа устарела или уже использована. Запросите новую в «Бананаде».",
+      parse_mode: "HTML",
+      reply_markup: { inline_keyboard: [] },
+    });
+    return;
+  }
+
+  const resolvedName =
+    (data as { display_name?: string }).display_name ?? displayName;
+  await answer("Вход подтверждён! Возвращайтесь в приложение.");
+  await callTelegramApi(botToken, "editMessageText", {
+    chat_id: msg.chat.id,
+    message_id: msg.message_id,
+    text:
+      `✅ <b>Вход в «Бананаду» подтверждён!</b>\n\n` +
+      `Профиль: <b>${escapeHtml(resolvedName)}</b>\n` +
+      `Вернитесь в приложение: вход выполнится автоматически.\n\n` +
+      `Резервный код (если не сработало само): <code>${backupCode}</code>`,
+    parse_mode: "HTML",
+    reply_markup: { inline_keyboard: [] },
+  });
 }
 
 async function handleLinkCommand(
@@ -398,7 +546,21 @@ async function handleCallback(
 
   // Strict private-chat-only enforcement (blocks group chat leaks / tampering)
   if (!cb.message || cb.message.chat.type !== "private" || cb.message.chat.id !== cb.from.id) {
-    await answer("Модерация доступна только в личном чате с ботом.", true);
+    await answer("Действие доступно только в личном чате с ботом.", true);
+    return;
+  }
+
+  const rawData = cb.data ?? "";
+  const parts = rawData.split(":");
+  if (parts.length !== 2) {
+    await answer("Некорректная команда кнопки.", true);
+    return;
+  }
+  const [action, targetId] = parts;
+
+  // Explicit Telegram Login confirmation / cancellation (open to any user in private chat)
+  if ((action === "ac" || action === "ax") && /^[a-f0-9]{32}$/.test(targetId)) {
+    await handleAuthCallback(admin, botToken, cb, action, targetId, answer);
     return;
   }
 
@@ -412,13 +574,6 @@ async function handleCallback(
     return;
   }
 
-  const rawData = cb.data ?? "";
-  const parts = rawData.split(":");
-  if (parts.length !== 2) {
-    await answer("Некорректная команда кнопки.", true);
-    return;
-  }
-  const [action, targetId] = parts;
   if (!UUID_REGEX.test(targetId)) {
     await answer("Некорректный идентификатор.", true);
     return;
@@ -730,8 +885,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       if (cmd === "/start") {
         const arg = (rawArg ?? "").trim();
-        if (arg.startsWith("lnk_")) {
-          await handleLinkCommand(admin, botToken, chatId, fromId, arg);
+        const argLower = arg.toLowerCase();
+        if (argLower.startsWith("lnk_")) {
+          await handleLinkCommand(admin, botToken, chatId, fromId, argLower);
+          return new Response("ok", { status: 200 });
+        }
+        if (argLower.startsWith("auth_")) {
+          await handleAuthPrompt(admin, botToken, chatId, argLower);
           return new Response("ok", { status: 200 });
         }
 

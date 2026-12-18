@@ -721,6 +721,7 @@ final class PointDetail {
     this.authorTrust = TrustLevel.newcomer,
     this.isMine = false,
     this.confirmationsCount = 0,
+    this.isConfirmedByMe = false,
     this.spotDetails,
     this.springDetails,
     this.teaCache,
@@ -730,6 +731,7 @@ final class PointDetail {
     this.teaReviews = const <SpringTeaReview>[],
     this.checkins = const <SpotCheckin>[],
     this.comments = const <PointComment>[],
+    this.rawJson,
   });
 
   final MapPoint point;
@@ -738,6 +740,7 @@ final class PointDetail {
   final TrustLevel authorTrust;
   final bool isMine;
   final int confirmationsCount;
+  final bool isConfirmedByMe;
   final SpotDetails? spotDetails;
   final SpringDetails? springDetails;
   final TeaCacheDetails? teaCache;
@@ -747,6 +750,7 @@ final class PointDetail {
   final List<SpringTeaReview> teaReviews;
   final List<SpotCheckin> checkins;
   final List<PointComment> comments;
+  final Map<String, dynamic>? rawJson;
 
   factory PointDetail.fromRpcJson(Map<String, dynamic> json) {
     final pointJson = json['point'];
@@ -803,6 +807,7 @@ final class PointDetail {
       authorTrust: TrustLevel.fromApi(pointJson['author_trust'] as String?),
       isMine: pointJson['is_mine'] == true,
       confirmationsCount: _parseInt(pointJson['confirmations_count']) ?? 0,
+      isConfirmedByMe: pointJson['is_confirmed_by_me'] == true,
       spotDetails: spotDetails,
       springDetails: springDetails,
       teaCache: teaCache,
@@ -812,6 +817,7 @@ final class PointDetail {
       teaReviews: teaReviews,
       checkins: checkins,
       comments: comments,
+      rawJson: json,
     );
   }
 }

@@ -1,5 +1,7 @@
+import 'package:bananada/core/utils/russian_date_format.dart';
 import 'package:bananada/data/repositories/point_repository.dart';
 import 'package:bananada/domain/models/map_point.dart';
+import 'package:bananada/domain/models/offline_models.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
@@ -98,7 +100,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
     final signedIn = await AuthEmailOtpSheet.show(
       context,
       authViewModel: widget.authViewModel,
-      reasonText: 'Войдите по Email, чтобы видеть и сохранять личные точки.',
+      reasonText: 'Войдите в аккаунт, чтобы видеть и сохранять личные точки.',
     );
     if (signedIn && mounted) {
       _loadedPrivateUserId = widget.authViewModel.userId;
@@ -106,77 +108,42 @@ class _OfflineScreenState extends State<OfflineScreen> {
     }
   }
 
-  void _showCompassPreview(MapPoint point) {
-    final textTheme = Theme.of(context).textTheme;
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        insetPadding: AppSpacing.dialogInset,
-        child: SingleChildScrollView(
-          padding: AppSpacing.dialogPadding,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Center(
-                child: Container(
-                  width: 64,
-                  height: 64,
-                  decoration: const BoxDecoration(
-                    color: AppColors.spotSoft,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.explore_rounded,
-                    size: 32,
-                    color: AppColors.spotPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'GPS\u2011компас и\u00A0карта 2×2\u00A0км',
-                textAlign: TextAlign.center,
-                style: textTheme.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'На Этапе 6 здесь откроется стрелка курса до «${point.title}», '
-                'точность GPS в метрах и загруженный фрагмент карты 2×2\u00A0км '
-                'для уверенного выхода к точке без мобильной связи.',
-                textAlign: TextAlign.center,
-                style: textTheme.bodyMedium,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xs,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.bgCanvas,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  border: Border.all(color: AppColors.borderSubtle),
-                ),
-                child: Text(
-                  'Координаты: ${point.lat.toStringAsFixed(5)}, '
-                  '${point.lng.toStringAsFixed(5)}',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.tabularLabel(
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Понятно'),
-              ),
-            ],
+  void _openCompass(MapPoint point) {
+    context.push('/compass', extra: point);
+  }
+
+  Future<void> _syncOutbox() async {
+    final authed = await AuthEmailOtpSheet.ensureAuthenticated(
+      context,
+      authViewModel: widget.authViewModel,
+      reasonText: 'Войдите, чтобы отправить сохранённые черновики на сервер.',
+    );
+    if (!authed || !mounted) return;
+
+    final result = await widget.mapViewModel.syncOutbox(widget.pointRepository);
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    if (result.failed == 0 && result.synced > 0) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Отправлено черновиков: ${result.synced}.'),
+        ),
+      );
+    } else if (result.synced > 0 && result.failed > 0) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Отправлено: ${result.synced}, ждут связи: ${result.failed}.',
           ),
         ),
-      ),
-    );
+      );
+    } else if (result.failed > 0) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Не удалось отправить черновики. Проверьте связь и повторите.'),
+        ),
+      );
+    }
   }
 
   @override
@@ -193,10 +160,17 @@ class _OfflineScreenState extends State<OfflineScreen> {
           widget.authViewModel,
         ]),
         builder: (context, _) {
+          final savedCards = widget.mapViewModel.savedOfflineCards;
           final savedPoints = widget.mapViewModel.savedOfflinePoints;
           final privatePoints = widget.mapViewModel.myPrivatePoints;
+          final outboxDrafts = widget.mapViewModel.outboxDrafts;
           final limit = widget.mapViewModel.offlineLimit;
-          final isLargeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+          final isLargeText =
+              MediaQuery.textScalerOf(context).scale(14) > 16 ||
+              outboxDrafts.isNotEmpty;
+          final draftsLabel = outboxDrafts.isEmpty
+              ? 'Черновики'
+              : 'Черновики (${outboxDrafts.length})';
 
           return ListView(
             padding: AppSpacing.screenListPadding,
@@ -225,7 +199,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
                       },
                     ),
                     ChoiceChip(
-                      label: const Text('Черновики'),
+                      label: Text(draftsLabel),
                       selected: _selectedSegment == _OfflineSegment.drafts,
                       onSelected: (_) => setState(
                         () => _selectedSegment = _OfflineSegment.drafts,
@@ -236,18 +210,18 @@ class _OfflineScreenState extends State<OfflineScreen> {
               else
                 SegmentedButton<_OfflineSegment>(
                   showSelectedIcon: false,
-                  segments: const <ButtonSegment<_OfflineSegment>>[
-                    ButtonSegment<_OfflineSegment>(
+                  segments: <ButtonSegment<_OfflineSegment>>[
+                    const ButtonSegment<_OfflineSegment>(
                       value: _OfflineSegment.offline,
                       label: Text('Офлайн'),
                     ),
-                    ButtonSegment<_OfflineSegment>(
+                    const ButtonSegment<_OfflineSegment>(
                       value: _OfflineSegment.privateSpots,
                       label: Text('Личные'),
                     ),
                     ButtonSegment<_OfflineSegment>(
                       value: _OfflineSegment.drafts,
-                      label: Text('Черновики'),
+                      label: Text(draftsLabel),
                     ),
                   ],
                   selected: <_OfflineSegment>{_selectedSegment},
@@ -292,8 +266,14 @@ class _OfflineScreenState extends State<OfflineScreen> {
                   for (final point in savedPoints) ...<Widget>[
                     _SavedOfflinePointCard(
                       point: point,
+                      savedCard: savedCards
+                          .where((c) => c.point.id == point.id)
+                          .firstOrNull,
+                      downloadProgress:
+                          widget.mapViewModel.offlineDownloadProgress(point.id),
+                      onOpenDetail: () => _openPointDetail(point),
                       onOpenMap: () => _openPointOnMap(point),
-                      onOpenCompass: () => _showCompassPreview(point),
+                      onOpenCompass: () => _openCompass(point),
                       onRemove: () =>
                           widget.mapViewModel.toggleOfflineSave(point),
                     ),
@@ -304,18 +284,7 @@ class _OfflineScreenState extends State<OfflineScreen> {
               if (_selectedSegment == _OfflineSegment.privateSpots)
                 ..._buildPrivateSection(context, textTheme, privatePoints),
               if (_selectedSegment == _OfflineSegment.drafts)
-                _EmptyFeatureCard(
-                  icon: Icons.outbox_rounded,
-                  accent: AppColors.spotPrimary,
-                  softBg: AppColors.spotSoft,
-                  title: 'Очередь черновиков (Outbox)',
-                  body:
-                      'Если в лесу пропала связь, новые точки, замеры PPM/pH и '
-                      'отметки находок сохранятся здесь локально. При появлении '
-                      'интернета приложение бережно отправит их на сервер.',
-                  ctaLabel: 'Вернуться на карту',
-                  onPressed: () => context.go('/map'),
-                ),
+                ..._buildDraftsSection(context, textTheme, outboxDrafts),
             ],
           );
         },
@@ -337,9 +306,9 @@ class _OfflineScreenState extends State<OfflineScreen> {
           title: 'Личные приватные точки',
           body:
               'Ваши укромные поляны и любимые подходы к воде, которые видны '
-              'только вам. Войдите по Email, чтобы сохранять личные точки '
+              'только вам. Войдите в аккаунт, чтобы сохранять личные точки '
               'в своём облачном пространстве.',
-          ctaLabel: 'Войти по Email',
+          ctaLabel: 'Войти',
           onPressed: _signInForPrivate,
         ),
       ];
@@ -350,7 +319,10 @@ class _OfflineScreenState extends State<OfflineScreen> {
         Padding(
           padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
           child: Center(
-            child: CircularProgressIndicator(color: AppColors.privatePrimary),
+            child: CircularProgressIndicator(
+              color: AppColors.privatePrimary,
+              semanticsLabel: 'Загрузка личных точек',
+            ),
           ),
         ),
       ];
@@ -398,6 +370,135 @@ class _OfflineScreenState extends State<OfflineScreen> {
       ],
     ];
   }
+
+  List<Widget> _buildDraftsSection(
+    BuildContext context,
+    TextTheme textTheme,
+    List<OutboxDraft> drafts,
+  ) {
+    if (drafts.isEmpty) {
+      return <Widget>[
+        _EmptyFeatureCard(
+          icon: Icons.outbox_rounded,
+          accent: AppColors.spotPrimary,
+          softBg: AppColors.spotSoft,
+          title: 'Очередь черновиков (Outbox)',
+          body:
+              'Если в лесу пропала связь, замеры PPM/pH, отзывы о чае и '
+              'комментарии можно сохранить сюда локально. При появлении '
+              'интернета они бережно отправятся на сервер без дублей.',
+          ctaLabel: 'Вернуться на карту',
+          onPressed: () => context.go('/map'),
+        ),
+      ];
+    }
+
+    final isSyncing = widget.mapViewModel.isSyncingOutbox;
+    return <Widget>[
+      FilledButton.icon(
+        onPressed: isSyncing ? null : _syncOutbox,
+        style: FilledButton.styleFrom(backgroundColor: AppColors.spotPrimary),
+        icon: isSyncing
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: ExcludeSemantics(
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.surfacePrimary,
+                  ),
+                ),
+              )
+            : const Icon(Icons.cloud_upload_outlined, size: 20),
+        label: Text(
+          isSyncing
+              ? 'Отправляем на сервер...'
+              : 'Отправить все черновики (${drafts.length})',
+        ),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      for (final draft in drafts) ...<Widget>[
+        Card(
+          child: Padding(
+            padding: AppSpacing.cardPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            draft.draftType.label,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: AppColors.spotDark,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(draft.pointTitle, style: textTheme.titleSmall),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: isSyncing
+                          ? null
+                          : () => widget.mapViewModel
+                              .deleteOutboxDraft(draft.clientUuid),
+                      tooltip: 'Удалить черновик для «${draft.pointTitle}»',
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(draft.summaryText, style: textTheme.bodyMedium),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  'Сохранено ${RussianDateFormat.dateOnly(draft.createdAt)}',
+                  style: textTheme.bodySmall,
+                ),
+                if (draft.lastError != null) ...<Widget>[
+                  const SizedBox(height: AppSpacing.xs),
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Padding(
+                          padding: EdgeInsets.only(top: 2),
+                          child: Icon(
+                            Icons.error_outline_rounded,
+                            size: 16,
+                            color: AppColors.dangerDark,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xxs),
+                        Expanded(
+                          child: Text(
+                            draft.lastError!,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.dangerDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
+    ];
+  }
 }
 
 class _PrivatePointCard extends StatelessWidget {
@@ -429,11 +530,13 @@ class _PrivatePointCard extends StatelessWidget {
                   color: AppColors.privatePrimary,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  point.category.label,
-                  style: textTheme.labelSmall?.copyWith(
-                    color: AppColors.privatePrimary,
-                    fontWeight: FontWeight.w600,
+                Expanded(
+                  child: Text(
+                    point.category.label,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: AppColors.privatePrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -504,61 +607,84 @@ class _OfflineHeaderSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final isLargeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final badge = Semantics(
+      label: 'Сохранено $savedCount из $limit карточек',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xxs,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceSecondary,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+        ),
+        child: Text(
+          '$savedCount / $limit',
+          style: AppTypography.tabularLabel(
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ),
+    );
+    final iconBox = Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        color: AppColors.springSoft,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+      ),
+      child: const Icon(
+        Icons.offline_pin_rounded,
+        color: AppColors.springPrimary,
+      ),
+    );
+    const subtitle = 'Микро-карты 2×2\u00A0км, карточки и GPS\u2011компас без сети';
 
     return Card(
       child: Padding(
         padding: AppSpacing.cardPadding,
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: AppColors.springSoft,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-              ),
-              child: const Icon(
-                Icons.offline_pin_rounded,
-                color: AppColors.springPrimary,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
+        child: isLargeText
+            ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text('Доступно без сети', style: textTheme.titleSmall),
-                  const SizedBox(height: AppSpacing.xxs),
-                  Text(
-                    'Карточки с микро-картой 2×2\u00A0км и GPS\u2011компасом (Этап 6)',
-                    style: textTheme.bodySmall,
+                  Row(
+                    children: <Widget>[
+                      iconBox,
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          'Доступно без сети',
+                          style: textTheme.titleSmall,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      badge,
+                    ],
                   ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(subtitle, style: textTheme.bodySmall),
+                ],
+              )
+            : Row(
+                children: <Widget>[
+                  iconBox,
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text('Доступно без сети', style: textTheme.titleSmall),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(subtitle, style: textTheme.bodySmall),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  badge,
                 ],
               ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Semantics(
-              label: 'Сохранено $savedCount из $limit карточек',
-              excludeSemantics: true,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xxs,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceSecondary,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                ),
-                child: Text(
-                  '$savedCount / $limit',
-                  style: AppTypography.tabularLabel(
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -567,12 +693,18 @@ class _OfflineHeaderSummary extends StatelessWidget {
 class _SavedOfflinePointCard extends StatelessWidget {
   const _SavedOfflinePointCard({
     required this.point,
+    required this.onOpenDetail,
     required this.onOpenMap,
     required this.onOpenCompass,
     required this.onRemove,
+    this.savedCard,
+    this.downloadProgress,
   });
 
   final MapPoint point;
+  final SavedOfflineCard? savedCard;
+  final double? downloadProgress;
+  final VoidCallback onOpenDetail;
   final VoidCallback onOpenMap;
   final VoidCallback onOpenCompass;
   final VoidCallback onRemove;
@@ -624,12 +756,24 @@ class _SavedOfflinePointCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              '${point.lat.toStringAsFixed(5)}, ${point.lng.toStringAsFixed(5)}',
+              '${point.lat.toStringAsFixed(5)}, ${point.lng.toStringAsFixed(5)}'
+              '${savedCard != null ? ' • ${savedCard!.formattedSize}' : ''}',
               style: AppTypography.tabularLabel(
                 fontSize: 12,
                 color: AppColors.textSecondary,
               ),
             ),
+            if (downloadProgress != null) ...<Widget>[
+              const SizedBox(height: AppSpacing.xs),
+              LinearProgressIndicator(
+                value: downloadProgress,
+                minHeight: 4,
+                color: _accent,
+                backgroundColor: AppColors.borderSubtle,
+                semanticsLabel: 'Загрузка микро-карты 2 на 2 километра',
+                semanticsValue: '${(downloadProgress! * 100).round()}%',
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             Builder(
               builder: (context) {
@@ -641,10 +785,15 @@ class _SavedOfflinePointCard extends StatelessWidget {
                   icon: const Icon(Icons.explore_rounded, size: 20),
                   label: const Text('Компас'),
                 );
-                final mapBtn = OutlinedButton.icon(
+                final detailBtn = OutlinedButton.icon(
+                  onPressed: onOpenDetail,
+                  icon: const Icon(Icons.description_outlined, size: 18),
+                  label: const Text('Карточка'),
+                );
+                final mapBtn = TextButton.icon(
                   onPressed: onOpenMap,
-                  icon: const Icon(Icons.map_outlined, size: 20),
-                  label: const Text('На карте'),
+                  icon: const Icon(Icons.map_outlined, size: 18),
+                  label: const Text('Показать на карте'),
                 );
                 if (isLargeText) {
                   return Column(
@@ -652,15 +801,22 @@ class _SavedOfflinePointCard extends StatelessWidget {
                     children: <Widget>[
                       compassBtn,
                       const SizedBox(height: AppSpacing.xs),
-                      mapBtn,
+                      detailBtn,
+                      Align(alignment: Alignment.centerLeft, child: mapBtn),
                     ],
                   );
                 }
-                return Row(
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Expanded(child: compassBtn),
-                    const SizedBox(width: AppSpacing.xs),
-                    Expanded(child: mapBtn),
+                    Row(
+                      children: <Widget>[
+                        Expanded(child: compassBtn),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(child: detailBtn),
+                      ],
+                    ),
+                    Align(alignment: Alignment.centerLeft, child: mapBtn),
                   ],
                 );
               },
@@ -717,7 +873,10 @@ class _EmptyFeatureCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            Text(title, style: textTheme.titleLarge),
+            Semantics(
+              header: true,
+              child: Text(title, style: textTheme.titleLarge),
+            ),
             const SizedBox(height: AppSpacing.xs),
             Text(
               body,

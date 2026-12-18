@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
+import 'package:bananada/ui/core/widgets/telegram_auth_sheet.dart';
 import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,6 +32,7 @@ class AuthEmailOtpSheet extends StatefulWidget {
     authViewModel.clearError();
     final result = await showModalBottomSheet<bool>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (sheetContext) => AuthEmailOtpSheet(
@@ -191,7 +193,8 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final viewInsets = MediaQuery.viewInsetsOf(context);
-    final isLargeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final isLargeText = MediaQuery.textScalerOf(context).scale(14) > 16 ||
+        MediaQuery.sizeOf(context).width < 380;
 
     return SafeArea(
       top: false,
@@ -261,6 +264,31 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
                   ],
                   const SizedBox(height: AppSpacing.sm),
 
+                  if (!_linkSent) ...<Widget>[
+                    OutlinedButton.icon(
+                      onPressed: isLoading
+                          ? null
+                          : () async {
+                              final ok = await TelegramAuthSheet.show(
+                                context,
+                                authViewModel: widget.authViewModel,
+                                reasonText: widget.reasonText,
+                              );
+                              if (ok && context.mounted && !_autoClosed) {
+                                _autoClosed = true;
+                                Navigator.of(context).pop(true);
+                              }
+                            },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.springDark,
+                        side: const BorderSide(color: AppColors.springPrimary),
+                      ),
+                      icon: const Icon(Icons.send_rounded, size: 18),
+                      label: const Text('Войти через Telegram'),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+
                   // Mode switcher: instant Password vs 1-tap Magic Link
                   if (isLargeText)
                     Wrap(
@@ -317,7 +345,7 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
                           borderRadius:
                               BorderRadius.circular(AppSpacing.radiusMd),
                           border: Border.all(
-                            color: AppColors.dangerDark.withValues(alpha: 0.4),
+                            color: AppColors.dangerDark,
                           ),
                         ),
                         child: Row(
@@ -344,32 +372,48 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
                   ],
                   const SizedBox(height: AppSpacing.md),
                   if (_activeTab == _EmailAuthTab.password)
-                    FilledButton(
+                    FilledButton.icon(
                       onPressed: isLoading ? null : _submitPassword,
-                      child: isLoading
+                      icon: isLoading
                           ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.surfacePrimary,
+                              width: 18,
+                              height: 18,
+                              child: ExcludeSemantics(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.surfacePrimary,
+                                ),
                               ),
                             )
-                          : Text(_isSignUpMode ? 'Создать аккаунт' : 'Войти'),
+                          : const Icon(Icons.login_rounded, size: 18),
+                      label: Text(
+                        isLoading
+                            ? (_isSignUpMode
+                                ? 'Создаём аккаунт...'
+                                : 'Входим...')
+                            : (_isSignUpMode ? 'Создать аккаунт' : 'Войти'),
+                      ),
                     )
                   else if (!_linkSent)
-                    FilledButton(
+                    FilledButton.icon(
                       onPressed: isLoading ? null : _sendMagicLink,
-                      child: isLoading
+                      icon: isLoading
                           ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.surfacePrimary,
+                              width: 18,
+                              height: 18,
+                              child: ExcludeSemantics(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.surfacePrimary,
+                                ),
                               ),
                             )
-                          : const Text('Отправить ссылку для входа'),
+                          : const Icon(Icons.mark_email_read_outlined, size: 18),
+                      label: Text(
+                        isLoading
+                            ? 'Отправляем ссылку...'
+                            : 'Отправить ссылку для входа',
+                      ),
                     ),
                 ],
               ),
@@ -440,6 +484,7 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
             labelText: 'Пароль (от 6 символов)',
             prefixIcon: const Icon(Icons.lock_outline_rounded),
             suffixIcon: IconButton(
+              isSelected: !_obscurePassword,
               onPressed: () =>
                   setState(() => _obscurePassword = !_obscurePassword),
               tooltip: _obscurePassword ? 'Показать пароль' : 'Скрыть пароль',
@@ -532,7 +577,7 @@ class _AuthEmailOtpSheetState extends State<AuthEmailOtpSheet> {
               color: AppColors.successSoft,
               borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
               border: Border.all(
-                color: AppColors.success.withValues(alpha: 0.35),
+                color: AppColors.success,
               ),
             ),
             child: Row(

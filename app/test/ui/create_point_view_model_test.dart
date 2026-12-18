@@ -161,6 +161,25 @@ class _FakePointRepository implements PointRepository {
 
   @override
   Future<void> unlinkTelegram() async {}
+
+  @override
+  Future<void> confirmPoint(String pointId) async {}
+
+  @override
+  Future<void> unconfirmPoint(String pointId) async {}
+
+  @override
+  Future<void> reportPoint({
+    required String pointId,
+    required String reason,
+    String? details,
+  }) async {}
+
+  @override
+  Future<void> promoteUserTrust({
+    required String targetUserId,
+    required TrustLevel newLevel,
+  }) async {}
 }
 
 class _FakePhotoUploadService implements PhotoUploadService {

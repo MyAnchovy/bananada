@@ -35,6 +35,45 @@ function truncatePlain(input: string, maxLen: number): string {
 }
 
 /**
+ * Returns lowercase hex SHA-256 digest of a UTF-8 string.
+ */
+export async function sha256Hex(input: string): Promise<string> {
+  const buf = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(input),
+  );
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Generates a cryptographically strong lowercase hex string of `byteLength` random bytes.
+ */
+export function randomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Generates an unbiased 6-digit numeric code (000000..999999) via rejection sampling.
+ */
+export function randomSixDigitCode(): string {
+  const buf = new Uint32Array(1);
+  // 4,294,000,000 is the largest multiple of 1,000,000 below 2^32
+  const maxValid = 4294000000;
+  while (true) {
+    crypto.getRandomValues(buf);
+    if (buf[0] < maxValid) {
+      return String(buf[0] % 1000000).padStart(6, "0");
+    }
+  }
+}
+
+/**
  * Constant-time secret equality via SHA-256 digests (eliminates length side-channel).
  */
 export async function timingSafeEqualSecret(

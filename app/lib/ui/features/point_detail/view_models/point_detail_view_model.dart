@@ -302,6 +302,79 @@ class PointDetailViewModel extends ChangeNotifier {
     }
   }
 
+  /// Toggles community confirmation on a public point (`point_confirmations`).
+  Future<String?> toggleConfirmPoint(bool currentlyConfirmed) async {
+    _isMutating = true;
+    _notifySafe();
+
+    try {
+      if (currentlyConfirmed) {
+        await _pointRepository.unconfirmPoint(pointId);
+      } else {
+        await _pointRepository.confirmPoint(pointId);
+      }
+      await loadDetail();
+      return null;
+    } on PointServiceException catch (error) {
+      return error.message;
+    } catch (_) {
+      return 'Не удалось обновить подтверждение точки.';
+    } finally {
+      _isMutating = false;
+      _notifySafe();
+    }
+  }
+
+  /// Submits a community report on this point (`public.reports`).
+  Future<String?> reportPoint({
+    required String reason,
+    String? details,
+  }) async {
+    _isMutating = true;
+    _notifySafe();
+
+    try {
+      await _pointRepository.reportPoint(
+        pointId: pointId,
+        reason: reason,
+        details: details,
+      );
+      return null;
+    } on PointServiceException catch (error) {
+      return error.message;
+    } catch (_) {
+      return 'Не удалось отправить жалобу.';
+    } finally {
+      _isMutating = false;
+      _notifySafe();
+    }
+  }
+
+  /// Promotes the author of this point (Keeper/Admin only).
+  Future<String?> promoteAuthorTrust({
+    required String authorId,
+    required TrustLevel newLevel,
+  }) async {
+    _isMutating = true;
+    _notifySafe();
+
+    try {
+      await _pointRepository.promoteUserTrust(
+        targetUserId: authorId,
+        newLevel: newLevel,
+      );
+      await loadDetail();
+      return null;
+    } on PointServiceException catch (error) {
+      return error.message;
+    } catch (_) {
+      return 'Не удалось повысить уровень автора.';
+    } finally {
+      _isMutating = false;
+      _notifySafe();
+    }
+  }
+
   /// Soft-deletes an owned entity via `public.soft_delete_own_record(table, id)`.
   Future<String?> deleteOwnRecord({
     required String table,

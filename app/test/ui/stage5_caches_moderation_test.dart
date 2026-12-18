@@ -113,6 +113,31 @@ class _Stage5FakeAuthService implements AuthService {
       (await fetchCurrentProfile())!;
 
   @override
+  Future<TelegramAuthChallenge> startTelegramAuth() async =>
+      TelegramAuthChallenge(
+        challengeCode: 'auth_0123456789abcdef0123456789abcdef',
+        pollSecret: '0123456789abcdef0123456789abcdef0123456789abcdef',
+        deepLink: 'https://t.me/bananada_bot?start=auth_0123456789abcdef0123456789abcdef',
+        expiresAt: DateTime.utc(2026, 12, 18, 15, 0),
+      );
+
+  @override
+  Future<TelegramAuthPollResult> pollTelegramAuth(
+    TelegramAuthChallenge challenge,
+  ) async =>
+      const TelegramAuthPollResult(status: TelegramAuthPollStatus.pending);
+
+  @override
+  Future<TelegramAuthPollResult> verifyTelegramBackupCode({
+    required TelegramAuthChallenge challenge,
+    required String backupCode,
+  }) async =>
+      const TelegramAuthPollResult(status: TelegramAuthPollStatus.verified);
+
+  @override
+  Future<void> deleteAccount() async {}
+
+  @override
   Future<void> signOut() async {}
 }
 
@@ -461,6 +486,25 @@ class _Stage5FakePointRepo implements PointRepository {
 
   @override
   Future<List<MapPoint>> fetchMyPrivatePoints() async => const <MapPoint>[];
+
+  @override
+  Future<void> confirmPoint(String pointId) async {}
+
+  @override
+  Future<void> unconfirmPoint(String pointId) async {}
+
+  @override
+  Future<void> reportPoint({
+    required String pointId,
+    required String reason,
+    String? details,
+  }) async {}
+
+  @override
+  Future<void> promoteUserTrust({
+    required String targetUserId,
+    required TrustLevel newLevel,
+  }) async {}
 }
 
 void main() {

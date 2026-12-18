@@ -1,4 +1,5 @@
 import 'package:bananada/data/services/demo_seed_points.dart';
+import 'package:bananada/data/services/offline_store.dart';
 import 'package:bananada/data/services/supabase_map_service.dart';
 import 'package:bananada/domain/models/app_remote_config.dart';
 import 'package:bananada/domain/models/map_point.dart';
@@ -48,14 +49,17 @@ abstract interface class MapRepository {
   });
 }
 
-/// Default repository combining [SupabaseMapService] with [DemoSeedPoints].
+/// Default repository combining [SupabaseMapService], SQLite [OfflineStore],
+/// and [DemoSeedPoints].
 class DefaultMapRepository implements MapRepository {
   DefaultMapRepository({
     required this._remoteService,
+    this._offlineStore,
     List<MapPoint>? demoPoints,
   }) : _demoPoints = demoPoints ?? DemoSeedPoints.moscowPreview;
 
   final SupabaseMapService _remoteService;
+  final OfflineStore? _offlineStore;
   final List<MapPoint> _demoPoints;
 
   AppRemoteConfig _cachedConfig = AppRemoteConfig.defaults;
@@ -71,8 +75,9 @@ class DefaultMapRepository implements MapRepository {
     final fallbackPoints = _filterOsm(_demoPoints, includeOsm: includeOsm);
 
     if (!_remoteService.isAvailable) {
+      final cached = await _loadOfflineCachedPoints(includeOsm: includeOsm);
       return MapFetchResult(
-        points: fallbackPoints,
+        points: cached.isNotEmpty ? cached : fallbackPoints,
         status: MapConnectionStatus.offlineFallback,
         remoteConfig: _cachedConfig,
       );
@@ -104,19 +109,45 @@ class DefaultMapRepository implements MapRepository {
         );
       }
 
+      // Persist live points to local SQLite cache in background for airplane mode
+      final store = _offlineStore;
+      if (store != null) {
+        await store.saveCachedMapPoints(livePoints);
+      }
+
       return MapFetchResult(
         points: livePoints,
         status: MapConnectionStatus.live,
         remoteConfig: _cachedConfig,
       );
     } catch (error) {
+      final cached = await _loadOfflineCachedPoints(includeOsm: includeOsm);
       return MapFetchResult(
-        points: fallbackPoints,
+        points: cached.isNotEmpty ? cached : fallbackPoints,
         status: MapConnectionStatus.offlineFallback,
         remoteConfig: _cachedConfig,
         errorMessage: error.toString(),
       );
     }
+  }
+
+  Future<List<MapPoint>> _loadOfflineCachedPoints({
+    required bool includeOsm,
+  }) async {
+    final store = _offlineStore;
+    if (store == null) {
+      return const <MapPoint>[];
+    }
+    final byId = <String, MapPoint>{};
+    final saved = await store.loadSavedCards();
+    for (final card in saved) {
+      byId[card.point.id] = card.point;
+    }
+    final cached = await store.loadCachedMapPoints();
+    for (final pt in cached) {
+      byId.putIfAbsent(pt.id, () => pt);
+    }
+    return _filterOsm(byId.values.toList(), includeOsm: includeOsm);
   }
 
   @override

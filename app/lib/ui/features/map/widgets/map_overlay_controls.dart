@@ -86,10 +86,11 @@ class MapSearchCapsule extends StatelessWidget {
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          semanticsLabel: 'Загрузка',
-                          color: AppColors.spotPrimary,
+                        child: ExcludeSemantics(
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.spotPrimary,
+                          ),
                         ),
                       )
                     : const Icon(
@@ -152,7 +153,7 @@ class MapFilterChipButton extends StatelessWidget {
       };
 
   String get _semanticLabel => switch (filter) {
-        MapFilter.only8Cha => 'Фильтр: Одобрено Восьмой чашей',
+        MapFilter.only8Cha => 'Фильтр: Одобрено Восьмой\u00A0чашей',
         _ => 'Фильтр: ${filter.label}',
       };
 

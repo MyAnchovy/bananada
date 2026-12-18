@@ -2,6 +2,7 @@ import 'package:bananada/data/repositories/point_repository.dart';
 import 'package:bananada/data/services/photo_upload_service.dart';
 import 'package:bananada/data/services/telegram_notify_service.dart';
 import 'package:bananada/domain/models/map_point.dart';
+import 'package:bananada/domain/models/offline_models.dart';
 import 'package:bananada/domain/models/point_detail.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
@@ -25,6 +26,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:uuid/uuid.dart';
 
 /// Full scrollable detail screen (`/point/:id`) for spots, springs, and caches.
 class PointDetailScreen extends StatefulWidget {
@@ -90,9 +93,12 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
-        content: Text(body),
+        content: SingleChildScrollView(child: Text(body)),
         actions: <Widget>[
           TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.textSecondary,
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('Отмена'),
           ),
@@ -205,7 +211,16 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
       notes: draft.notes,
     );
     if (outcome.error != null) {
-      _showSnack(outcome.error!);
+      _showOutboxFallbackSnack(
+        errorMessage: outcome.error!,
+        draftType: OutboxDraftType.measurement,
+        payload: <String, dynamic>{
+          'ppm': draft.ppm,
+          'ph': draft.ph,
+          'taste_tags': draft.tasteTags,
+          'notes': draft.notes,
+        },
+      );
     } else {
       final updated = _viewModel.detail?.point;
       if (updated != null && !updated.isDemo) {
@@ -243,7 +258,16 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
       notes: draft.notes,
     );
     if (err != null) {
-      _showSnack(err);
+      _showOutboxFallbackSnack(
+        errorMessage: err,
+        draftType: OutboxDraftType.teaReview,
+        payload: <String, dynamic>{
+          'tea_category': draft.teaCategory.apiValue,
+          'rating': draft.rating.apiValue,
+          'tea_name': draft.teaName,
+          'notes': draft.notes,
+        },
+      );
     } else {
       _showSnack('Отзыв о чае сохранён.');
     }
@@ -253,7 +277,7 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
     final authed = await AuthEmailOtpSheet.ensureAuthenticated(
       context,
       authViewModel: widget.authViewModel,
-      reasonText: 'Войдите по Email, чтобы писать комментарии.',
+      reasonText: 'Войдите, чтобы писать комментарии.',
     );
     if (!authed || !mounted) {
       return false;
@@ -261,10 +285,228 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
 
     final err = await _viewModel.addComment(body);
     if (err != null) {
-      _showSnack(err);
+      _showOutboxFallbackSnack(
+        errorMessage: err,
+        draftType: OutboxDraftType.comment,
+        payload: <String, dynamic>{'body': body.trim()},
+      );
       return false;
     }
     return true;
+  }
+
+  void _showOutboxFallbackSnack({
+    required String errorMessage,
+    required OutboxDraftType draftType,
+    required Map<String, dynamic> payload,
+  }) {
+    if (!mounted) return;
+    final point = _viewModel.detail?.point ?? widget.initialPoint;
+    if (point == null || point.isDemo) {
+      _showSnack(errorMessage);
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 6),
+          content: Text(errorMessage),
+          action: SnackBarAction(
+            label: 'В черновики',
+            onPressed: () {
+              widget.mapViewModel.queueOutboxDraft(
+                OutboxDraft(
+                  clientUuid: const Uuid().v4(),
+                  pointId: point.id,
+                  pointTitle: point.title,
+                  draftType: draftType,
+                  payload: payload,
+                  createdAt: DateTime.now().toUtc(),
+                ),
+              );
+              _showSnack('Сохранено в разделе «Офлайн», вкладка «Черновики».');
+            },
+          ),
+        ),
+      );
+  }
+
+  Future<void> _sharePoint(PointDetail detail) async {
+    final p = detail.point;
+    final lines = <String>[
+      '${p.category.label}: ${p.title}',
+    ];
+    if (p.isVerifiedBy8Cha) {
+      lines.add('Одобрено Восьмой\u00A0чашей');
+    }
+    if (p.category == PointCategory.spring) {
+      final ppm = detail.springDetails?.latestPpm ?? p.latestPpm;
+      final ph = detail.springDetails?.latestPh ?? p.latestPh;
+      final waterParts = <String>[];
+      if (ppm != null) waterParts.add('PPM $ppm');
+      if (ph != null) waterParts.add('pH ${ph.toStringAsFixed(1)}');
+      if (waterParts.isNotEmpty) {
+        lines.add('Вода: ${waterParts.join(', ')}');
+      }
+    }
+    if (p.category == PointCategory.cache && detail.teaCache != null) {
+      final tc = detail.teaCache!;
+      lines.add('Формат: ${tc.cacheFormat?.label ?? 'Чайный тайник'}');
+      if (tc.radiusMeters > 0) {
+        lines.add('Зона поиска: радиус ${tc.radiusMeters} м');
+      }
+    }
+    final latStr = p.lat.toStringAsFixed(5);
+    final lngStr = p.lng.toStringAsFixed(5);
+    lines.add('Координаты: $latStr, $lngStr');
+    lines.add('Яндекс Карты: https://yandex.ru/maps/?pt=$lngStr,$latStr&z=16&l=map');
+    lines.add('Найдено в «Бананаде» (Восьмая\u00A0чаша): https://t.me/eighthbowltea');
+
+    await SharePlus.instance.share(
+      ShareParams(text: lines.join('\n')),
+    );
+  }
+
+  Future<void> _handleToggleConfirm(PointDetail detail) async {
+    final authed = await AuthEmailOtpSheet.ensureAuthenticated(
+      context,
+      authViewModel: widget.authViewModel,
+      reasonText: 'Войдите, чтобы подтвердить актуальность точки.',
+    );
+    if (!authed || !mounted) return;
+
+    final wasConfirmed = detail.isConfirmedByMe;
+    final err = await _viewModel.toggleConfirmPoint(wasConfirmed);
+    if (err != null) {
+      _showSnack(err);
+    } else {
+      _showSnack(
+        wasConfirmed
+            ? 'Подтверждение снято.'
+            : 'Спасибо! Вы подтвердили, что точка актуальна.',
+      );
+    }
+  }
+
+  Future<void> _handleReportPoint(PointDetail detail) async {
+    final authed = await AuthEmailOtpSheet.ensureAuthenticated(
+      context,
+      authViewModel: widget.authViewModel,
+      reasonText: 'Войдите, чтобы отправить жалобу модераторам.',
+    );
+    if (!authed || !mounted) return;
+
+    final reasons = const <String>[
+      'Точки не существует / пересохла',
+      'Неверные координаты',
+      'Спам или реклама',
+      'Опасное или закрытое место',
+    ];
+    String selectedReason = reasons.first;
+    final detailsCtrl = TextEditingController();
+
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setLocalState) => AlertDialog(
+          title: const Text('Пожаловаться на точку'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                RadioGroup<String>(
+                  groupValue: selectedReason,
+                  onChanged: (value) {
+                    if (value != null) {
+                      setLocalState(() => selectedReason = value);
+                    }
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      for (final reason in reasons)
+                        RadioListTile<String>(
+                          value: reason,
+                          contentPadding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.standard,
+                          title: Text(
+                            reason,
+                            style: Theme.of(dialogContext)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(color: AppColors.textPrimary),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: detailsCtrl,
+                  maxLines: 3,
+                  maxLength: 400,
+                  decoration: const InputDecoration(
+                    labelText: 'Подробности (необязательно)',
+                    hintText: 'Что именно не так на месте...',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textSecondary,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.dangerDark,
+              ),
+              child: const Text('Отправить'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final details = detailsCtrl.text.trim();
+    detailsCtrl.dispose();
+    if (submitted != true || !mounted) return;
+
+    final err = await _viewModel.reportPoint(
+      reason: selectedReason,
+      details: details.isEmpty ? null : details,
+    );
+    if (err != null) {
+      _showSnack(err);
+    } else {
+      _showSnack('Жалоба отправлена в очередь модерации.');
+    }
+  }
+
+  Future<void> _handlePromoteAuthor(
+    PointDetail detail,
+    TrustLevel targetLevel,
+  ) async {
+    final authorId = detail.authorId;
+    if (authorId == null) return;
+    final err = await _viewModel.promoteAuthorTrust(
+      authorId: authorId,
+      newLevel: targetLevel,
+    );
+    if (err != null) {
+      _showSnack(err);
+    } else {
+      _showSnack(
+        'Уровень автора обновлён: ${targetLevel.label}.',
+      );
+    }
   }
 
   Future<void> _handleDeleteOwnPoint(MapPoint point) async {
@@ -419,6 +661,12 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
           appBar: AppBar(
             title: Text(point?.category.label ?? 'Карточка точки'),
             actions: <Widget>[
+              if (detail != null && !detail.point.isPrivate)
+                IconButton(
+                  onPressed: () => _sharePoint(detail),
+                  tooltip: 'Поделиться точкой',
+                  icon: const Icon(Icons.share_outlined),
+                ),
               if (canEditPoint)
                 IconButton(
                   onPressed: _viewModel.isMutating
@@ -427,7 +675,7 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
                   tooltip: 'Редактировать точку',
                   icon: const Icon(Icons.edit_outlined),
                 ),
-              if (canDeletePoint)
+              if (canDeletePoint && !canEditPoint)
                 IconButton(
                   onPressed: _viewModel.isMutating
                       ? null
@@ -447,6 +695,7 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
             detail,
             isModerator: isModerator,
             isAdmin: isAdmin,
+            showBottomDelete: canDeletePoint && canEditPoint,
           ),
         );
       },
@@ -458,6 +707,7 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
     PointDetail? detail, {
     required bool isModerator,
     required bool isAdmin,
+    bool showBottomDelete = false,
   }) {
     final textTheme = Theme.of(context).textTheme;
 
@@ -694,29 +944,37 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
                 icon: const Icon(Icons.directions_rounded, size: 20),
                 label: const Text('Маршрут'),
               );
-              final offlineBtn = OutlinedButton.icon(
-                onPressed: () {
-                  final res = widget.mapViewModel.toggleOfflineSave(point);
-                  if (res == true) {
-                    _showSnack('Карточка добавлена в раздел «Офлайн».');
-                  } else if (res == false) {
-                    _showSnack('Карточка убрана из «Офлайн».');
-                  } else {
-                    _showSnack(
-                      'Достигнут лимит офлайн-карточек (${widget.mapViewModel.offlineLimit}).',
+              final offlineBtn = Semantics(
+                toggled: isSavedOffline,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    final res = widget.mapViewModel.toggleOfflineSave(
+                      point,
+                      pointRepository: widget.pointRepository,
                     );
-                  }
-                },
-                icon: Icon(
-                  isSavedOffline
-                      ? Icons.offline_pin_rounded
-                      : Icons.download_for_offline_outlined,
-                  size: 20,
-                  color: isSavedOffline
-                      ? AppColors.success
-                      : AppColors.textPrimary,
+                    if (res == true) {
+                      _showSnack(
+                        'Сохраняем карточку и микро-карту 2×2\u00A0км в «Офлайн»...',
+                      );
+                    } else if (res == false) {
+                      _showSnack('Карточка убрана из «Офлайн».');
+                    } else {
+                      _showSnack(
+                        'Достигнут лимит офлайн-карточек (${widget.mapViewModel.offlineLimit}).',
+                      );
+                    }
+                  },
+                  icon: Icon(
+                    isSavedOffline
+                        ? Icons.offline_pin_rounded
+                        : Icons.download_for_offline_outlined,
+                    size: 20,
+                    color: isSavedOffline
+                        ? AppColors.success
+                        : AppColors.textPrimary,
+                  ),
+                  label: Text(isSavedOffline ? 'В офлайне' : 'Офлайн'),
                 ),
-                label: Text(isSavedOffline ? 'В офлайне' : 'Офлайн'),
               );
 
               if (isLargeText) {
@@ -726,14 +984,35 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
                     routeBtn,
                     const SizedBox(height: AppSpacing.xs),
                     offlineBtn,
+                    if (isSavedOffline) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xs),
+                      OutlinedButton.icon(
+                        onPressed: () => context.push('/compass', extra: point),
+                        icon: const Icon(Icons.explore_rounded, size: 20),
+                        label: const Text('GPS\u2011компас 2×2\u00A0км'),
+                      ),
+                    ],
                   ],
                 );
               }
-              return Row(
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Expanded(child: routeBtn),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(child: offlineBtn),
+                  Row(
+                    children: <Widget>[
+                      Expanded(child: routeBtn),
+                      const SizedBox(width: AppSpacing.xs),
+                      Expanded(child: offlineBtn),
+                    ],
+                  ),
+                  if (isSavedOffline) ...<Widget>[
+                    const SizedBox(height: AppSpacing.xs),
+                    OutlinedButton.icon(
+                      onPressed: () => context.push('/compass', extra: point),
+                      icon: const Icon(Icons.explore_rounded, size: 20),
+                      label: const Text('Открыть офлайн GPS\u2011компас 2×2\u00A0км'),
+                    ),
+                  ],
                 ],
               );
             },
@@ -764,6 +1043,133 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
                 subtitle: Text(
                   'Выделяет точку золотой рамкой и значком «8» на карте.',
                   style: textTheme.bodySmall,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+
+          // Community confirmation, trust promotion & report bar (public live points)
+          if (!point.isDemo && !point.isPrivate) ...<Widget>[
+            Card(
+              child: Padding(
+                padding: AppSpacing.cardPadding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        const Icon(
+                          Icons.how_to_reg_outlined,
+                          size: 20,
+                          color: AppColors.springPrimary,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              detail.confirmationsCount > 0
+                                  ? 'Подтверждено сообществом: ${detail.confirmationsCount}'
+                                  : 'Точка ждёт подтверждений',
+                              style: textTheme.titleSmall,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (!detail.isMine) ...<Widget>[
+                      const SizedBox(height: AppSpacing.xs),
+                      Wrap(
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xs,
+                        children: <Widget>[
+                          Semantics(
+                            toggled: detail.isConfirmedByMe,
+                            child: OutlinedButton.icon(
+                              onPressed: _viewModel.isMutating
+                                  ? null
+                                  : () => _handleToggleConfirm(detail),
+                              style: detail.isConfirmedByMe
+                                  ? OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.springDark,
+                                      backgroundColor: AppColors.springSoft,
+                                      side: const BorderSide(
+                                        color: AppColors.springPrimary,
+                                      ),
+                                    )
+                                  : null,
+                              icon: Icon(
+                                detail.isConfirmedByMe
+                                    ? Icons.check_circle_rounded
+                                    : Icons.check_circle_outline_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                detail.isConfirmedByMe
+                                    ? 'Вы подтвердили'
+                                    : 'Был здесь, актуально',
+                              ),
+                            ),
+                          ),
+                          if (isModerator &&
+                              detail.authorId != null &&
+                              detail.authorTrust == TrustLevel.newcomer)
+                            OutlinedButton.icon(
+                              onPressed: _viewModel.isMutating
+                                  ? null
+                                  : () => _handlePromoteAuthor(
+                                        detail,
+                                        TrustLevel.trusted,
+                                      ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.cacheDark,
+                                side: const BorderSide(
+                                  color: AppColors.cachePrimary,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.verified_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Сделать автора проверенным'),
+                            ),
+                          if (isAdmin &&
+                              detail.authorId != null &&
+                              detail.authorTrust == TrustLevel.trusted)
+                            OutlinedButton.icon(
+                              onPressed: _viewModel.isMutating
+                                  ? null
+                                  : () => _handlePromoteAuthor(
+                                        detail,
+                                        TrustLevel.keeper,
+                                      ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.eighthCupText,
+                                side: const BorderSide(
+                                  color: AppColors.eighthCupText,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.shield_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Назначить Хранителем'),
+                            ),
+                          TextButton.icon(
+                            onPressed: _viewModel.isMutating
+                                ? null
+                                : () => _handleReportPoint(detail),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppColors.textSecondary,
+                            ),
+                            icon: const Icon(Icons.flag_outlined, size: 18),
+                            label: const Text('Пожаловаться'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -852,6 +1258,22 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
               label: 'комментарий',
             ),
           ),
+          if (showBottomDelete) ...<Widget>[
+            const SizedBox(height: AppSpacing.md),
+            OutlinedButton.icon(
+              onPressed: _viewModel.isMutating
+                  ? null
+                  : () => _handleDeleteOwnPoint(detail.point),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.dangerDark,
+                side: const BorderSide(color: AppColors.dangerDark),
+              ),
+              icon: const Icon(Icons.delete_outline_rounded, size: 20),
+              label: Text(
+                detail.isMine ? 'Удалить свою точку' : 'Удалить точку',
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.xl),
         ],
       ),

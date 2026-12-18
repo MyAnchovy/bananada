@@ -59,6 +59,29 @@ final class AppTheme {
         thickness: 1,
         space: 1,
       ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return AppColors.textMuted.withValues(alpha: 0.38);
+          }
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.surfacePrimary;
+          }
+          return AppColors.textSecondary;
+        }),
+        trackColor: WidgetStateProperty.resolveWith<Color>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.springPrimary;
+          }
+          return AppColors.surfaceSecondary;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith<Color>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.transparent;
+          }
+          return AppColors.textSecondary;
+        }),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: AppColors.bgCanvas,
         foregroundColor: AppColors.textPrimary,

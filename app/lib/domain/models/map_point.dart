@@ -284,6 +284,41 @@ final class MapPoint {
     );
   }
 
+  /// Serializes this point into a lossless JSON map compatible with [fromRpcJson]
+  /// for SQLite offline storage and viewport caching.
+  Map<String, dynamic> toCacheJson() {
+    return <String, dynamic>{
+      'id': id,
+      'point_type': category.apiValue,
+      'title': title,
+      'lat': lat,
+      'lng': lng,
+      'updated_at': updatedAt.toUtc().toIso8601String(),
+      'editorial_status': editorialStatus.apiValue,
+      'visibility': visibility,
+      'is_partner': isPartner,
+      'partner_tier': partnerTier,
+      'is_osm_raw': isOsmRaw,
+      'has_alert': hasAlert,
+      'latest_ppm': latestPpm,
+      'latest_ph': latestPh,
+      'cover_thumb_path': coverThumbPath,
+      'heat_level': heatLevel?.apiValue,
+      'silence_level': silenceLevel?.apiValue,
+      'cache_status': cacheStatus?.apiValue,
+      'cache_mode': cacheMode?.apiValue,
+      'cache_format': cacheFormat?.apiValue,
+      'cache_radius_meters': cacheRadiusMeters,
+      'subtitle': subtitle,
+      'description': description,
+      'water_taste_notes': waterTasteNotes,
+      'tea_hint': teaHint,
+      'cache_contents_summary': cacheContentsSummary,
+      'cache_hint': cacheHint,
+      'is_demo': isDemo,
+    };
+  }
+
   static double? _parseDouble(Object? value) {
     if (value is num) {
       return value.toDouble();

@@ -456,6 +456,14 @@
     "notify-telegram": {
       // Validates user JWT explicitly inside the function (and supports guest emergency alerts verified against DB).
       "verify_jwt": false
+    },
+    "telegram-auth": {
+      // Passwordless Telegram auth challenge flow bound via originating poll_secret_hash.
+      "verify_jwt": false
+    },
+    "delete-account": {
+      // Validates user JWT explicitly inside the function via auth.getUser(token).
+      "verify_jwt": false
     }
   },
 

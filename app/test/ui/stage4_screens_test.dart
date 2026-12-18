@@ -147,6 +147,37 @@ class _FakeAuthService implements AuthService {
   }
 
   @override
+  Future<TelegramAuthChallenge> startTelegramAuth() async =>
+      TelegramAuthChallenge(
+        challengeCode: 'auth_0123456789abcdef0123456789abcdef',
+        pollSecret: '0123456789abcdef0123456789abcdef0123456789abcdef',
+        deepLink: 'https://t.me/bananada_bot?start=auth_0123456789abcdef0123456789abcdef',
+        expiresAt: DateTime.utc(2026, 12, 18, 15, 0),
+      );
+
+  @override
+  Future<TelegramAuthPollResult> pollTelegramAuth(
+    TelegramAuthChallenge challenge,
+  ) async =>
+      const TelegramAuthPollResult(status: TelegramAuthPollStatus.pending);
+
+  @override
+  Future<TelegramAuthPollResult> verifyTelegramBackupCode({
+    required TelegramAuthChallenge challenge,
+    required String backupCode,
+  }) async {
+    signedIn = true;
+    _controller.add('user-1');
+    return TelegramAuthPollResult(
+      status: TelegramAuthPollStatus.verified,
+      profile: await fetchCurrentProfile(),
+    );
+  }
+
+  @override
+  Future<void> deleteAccount() async => signOut();
+
+  @override
   Future<void> signOut() async {
     signedIn = false;
     _controller.add(null);
@@ -482,6 +513,25 @@ class _FakePointRepo implements PointRepository {
 
   @override
   Future<void> unlinkTelegram() async {}
+
+  @override
+  Future<void> confirmPoint(String pointId) async {}
+
+  @override
+  Future<void> unconfirmPoint(String pointId) async {}
+
+  @override
+  Future<void> reportPoint({
+    required String pointId,
+    required String reason,
+    String? details,
+  }) async {}
+
+  @override
+  Future<void> promoteUserTrust({
+    required String targetUserId,
+    required TrustLevel newLevel,
+  }) async {}
 }
 
 void main() {

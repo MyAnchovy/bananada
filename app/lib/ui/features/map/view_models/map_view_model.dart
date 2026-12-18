@@ -1,10 +1,19 @@
+import 'dart:async';
+
 import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/data/repositories/map_repository.dart';
 import 'package:bananada/data/repositories/point_repository.dart';
+import 'package:bananada/data/services/app_update_service.dart';
+import 'package:bananada/data/services/hybrid_search_service.dart';
 import 'package:bananada/data/services/location_service.dart';
+import 'package:bananada/data/services/offline_store.dart';
+import 'package:bananada/data/services/offline_tile_service.dart';
+import 'package:bananada/data/services/supabase_point_service.dart';
 import 'package:bananada/data/services/telegram_notify_service.dart';
 import 'package:bananada/domain/models/app_remote_config.dart';
 import 'package:bananada/domain/models/map_point.dart';
+import 'package:bananada/domain/models/offline_models.dart';
+import 'package:bananada/domain/models/point_detail.dart';
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -36,19 +45,37 @@ final class MapCameraTarget {
 }
 
 /// Presentation logic and reactive state for the main map, GPS location,
-/// private points, filters, search, and point preview selection.
+/// private points, filters, hybrid search, SQLite offline cards, Outbox drafts,
+/// In-App Update checks, and point preview selection.
 class MapViewModel extends ChangeNotifier {
   MapViewModel({
     required this._repository,
     TelegramNotifyService? telegramNotifyService,
-  }) : _telegramNotifyService =
-            telegramNotifyService ?? DefaultTelegramNotifyService();
+    OfflineStore? offlineStore,
+    OfflineTileService? offlineTileService,
+    HybridSearchService? hybridSearchService,
+    AppUpdateService? appUpdateService,
+    this._enableBackgroundTileDownload = false,
+  })  : _telegramNotifyService =
+            telegramNotifyService ?? DefaultTelegramNotifyService(),
+        _offlineStore = offlineStore ?? InMemoryOfflineStore(),
+        _offlineTileService = offlineTileService ?? OfflineTileService(),
+        _hybridSearchService =
+            hybridSearchService ?? DefaultHybridSearchService(),
+        _appUpdateService = appUpdateService ?? const AppUpdateService() {
+    unawaited(_hydrateOfflineState());
+  }
 
   static const LatLng defaultCenter = LatLng(55.765, 37.520);
   static const double defaultZoom = 10.9;
 
   final MapRepository _repository;
   final TelegramNotifyService _telegramNotifyService;
+  final OfflineStore _offlineStore;
+  final OfflineTileService _offlineTileService;
+  final HybridSearchService _hybridSearchService;
+  final AppUpdateService _appUpdateService;
+  final bool _enableBackgroundTileDownload;
 
   List<MapPoint> _allPoints = const <MapPoint>[];
   List<MapPoint> _myPrivatePoints = const <MapPoint>[];
@@ -66,6 +93,17 @@ class MapViewModel extends ChangeNotifier {
   String? _errorMessage;
   final Set<String> _hiddenPointIds = <String>{};
   final Set<String> _savedOfflineIds = <String>{};
+  final Map<String, SavedOfflineCard> _savedOfflineCards =
+      <String, SavedOfflineCard>{};
+  final Map<String, double> _offlineDownloadProgress = <String, double>{};
+  List<OutboxDraft> _outboxDrafts = const <OutboxDraft>[];
+  bool _isSyncingOutbox = false;
+  HybridSearchResults? _hybridSearchResults;
+  bool _isSearchingRemote = false;
+  int _searchRequestSeq = 0;
+  String _installedVersion = '1.0.0';
+  AppUpdateStatus? _updateStatus;
+  bool _dismissedOptionalUpdate = false;
   int _cameraRevision = 0;
   MapCameraTarget? _cameraTarget;
   int _loadRequestSeq = 0;
@@ -102,16 +140,79 @@ class MapViewModel extends ChangeNotifier {
 
   int get offlineSavedCount => _savedOfflineIds.length;
   int get offlineLimit => _remoteConfig.offlineFreeLimit;
+  OfflineTileService get offlineTileService => _offlineTileService;
 
   bool isSavedOffline(String pointId) => _savedOfflineIds.contains(pointId);
 
-  List<MapPoint> get savedOfflinePoints => List<MapPoint>.unmodifiable(
-        _allPoints.where(
-          (point) =>
-              _savedOfflineIds.contains(point.id) &&
-              !_hiddenPointIds.contains(point.id),
-        ),
-      );
+  bool isDownloadingOffline(String pointId) =>
+      _offlineDownloadProgress.containsKey(pointId);
+
+  double? offlineDownloadProgress(String pointId) =>
+      _offlineDownloadProgress[pointId];
+
+  List<SavedOfflineCard> get savedOfflineCards {
+    final list = _savedOfflineCards.values
+        .where((card) => !_hiddenPointIds.contains(card.point.id))
+        .toList()
+      ..sort((a, b) => b.savedAt.compareTo(a.savedAt));
+    return List<SavedOfflineCard>.unmodifiable(list);
+  }
+
+  List<MapPoint> get savedOfflinePoints {
+    final ordered = <MapPoint>[];
+    final seen = <String>{};
+    for (final card in savedOfflineCards) {
+      if (seen.add(card.point.id)) {
+        ordered.add(card.point);
+      }
+    }
+    for (final point in _allPoints) {
+      if (_savedOfflineIds.contains(point.id) &&
+          !_hiddenPointIds.contains(point.id) &&
+          seen.add(point.id)) {
+        ordered.add(point);
+      }
+    }
+    return List<MapPoint>.unmodifiable(ordered);
+  }
+
+  List<OutboxDraft> get outboxDrafts => _outboxDrafts;
+  bool get isSyncingOutbox => _isSyncingOutbox;
+  HybridSearchResults? get hybridSearchResults => _hybridSearchResults;
+  bool get isSearchingRemote => _isSearchingRemote;
+  String get installedVersion => _installedVersion;
+  AppUpdateStatus? get updateStatus => _updateStatus;
+  bool get shouldShowUpdateBanner {
+    final status = _updateStatus;
+    if (status == null || !status.hasUpdate) return false;
+    if (status.isRequired) return true;
+    return !_dismissedOptionalUpdate;
+  }
+
+  void dismissUpdateBanner() {
+    _dismissedOptionalUpdate = true;
+    notifyListeners();
+  }
+
+  Future<void> _hydrateOfflineState() async {
+    await _offlineTileService.ensureInitialized();
+    final saved = await _offlineStore.loadSavedCards();
+    final drafts = await _offlineStore.loadOutboxDrafts();
+    final version = await _appUpdateService.getInstalledVersion();
+    if (_isDisposed) return;
+
+    for (final card in saved) {
+      _savedOfflineIds.add(card.point.id);
+      _savedOfflineCards[card.point.id] = card;
+    }
+    _outboxDrafts = drafts;
+    _installedVersion = version;
+    _updateStatus = AppUpdateService.evaluate(
+      installedVersion: _installedVersion,
+      config: _remoteConfig,
+    );
+    _notifySafe();
+  }
 
   /// Points currently visible on the map after applying category filter,
   /// editorial filter, OSM toggle, search query, and emergency hides.
@@ -209,6 +310,10 @@ class MapViewModel extends ChangeNotifier {
       _allPoints = result.points;
       _connectionStatus = result.status;
       _remoteConfig = result.remoteConfig;
+      _updateStatus = AppUpdateService.evaluate(
+        installedVersion: _installedVersion,
+        config: _remoteConfig,
+      );
       _errorMessage = result.errorMessage;
       _hasLoadedOnce = true;
 
@@ -297,6 +402,8 @@ class MapViewModel extends ChangeNotifier {
   void removeLocalPoint(String pointId) {
     _hiddenPointIds.add(pointId);
     _savedOfflineIds.remove(pointId);
+    _savedOfflineCards.remove(pointId);
+    unawaited(_offlineStore.deleteSavedCard(pointId));
     _allPoints = List<MapPoint>.unmodifiable(
       _allPoints.where((item) => item.id != pointId),
     );
@@ -385,11 +492,19 @@ class MapViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Toggles a point in the local offline preview list (capped by [offlineLimit]).
+  /// Toggles a point in the persistent SQLite offline list (capped by [offlineLimit]).
   /// Returns `true` if added, `false` if removed, or `null` when limit is reached.
-  bool? toggleOfflineSave(MapPoint point) {
+  /// When [pointRepository] is supplied (or background tile download is enabled),
+  /// asynchronously caches full card details and downloads the 2x2 km micro-map.
+  bool? toggleOfflineSave(
+    MapPoint point, {
+    PointRepository? pointRepository,
+  }) {
     if (_savedOfflineIds.contains(point.id)) {
       _savedOfflineIds.remove(point.id);
+      _savedOfflineCards.remove(point.id);
+      _offlineDownloadProgress.remove(point.id);
+      unawaited(_offlineStore.deleteSavedCard(point.id));
       notifyListeners();
       return false;
     }
@@ -397,8 +512,226 @@ class MapViewModel extends ChangeNotifier {
       return null;
     }
     _savedOfflineIds.add(point.id);
+    final initialCard = SavedOfflineCard(
+      point: point,
+      savedAt: DateTime.now().toUtc(),
+    );
+    _savedOfflineCards[point.id] = initialCard;
+    unawaited(_offlineStore.upsertSavedCard(initialCard));
     notifyListeners();
+
+    if (_enableBackgroundTileDownload || pointRepository != null) {
+      unawaited(_downloadOfflinePack(point, pointRepository: pointRepository));
+    }
     return true;
+  }
+
+  Future<void> _downloadOfflinePack(
+    MapPoint point, {
+    PointRepository? pointRepository,
+  }) async {
+    _offlineDownloadProgress[point.id] = 0.05;
+    _notifySafe();
+
+    try {
+      Map<String, dynamic>? detailJson;
+      if (pointRepository != null && !point.isDemo) {
+        final detail = await pointRepository
+            .fetchPointDetail(point.id, fallbackPoint: point)
+            .catchError((Object _) => null);
+        detailJson = detail?.rawJson;
+      }
+
+      TileDownloadSummary tileSummary = const TileDownloadSummary(
+        tileCount: 0,
+        sizeBytes: 0,
+      );
+      if (_enableBackgroundTileDownload) {
+        tileSummary = await _offlineTileService.downloadMicroMap(
+          center: point.coordinates,
+          urlTemplate: safeTileUrl,
+          onProgress: (completed, total) {
+            if (_isDisposed || !_savedOfflineIds.contains(point.id)) return;
+            _offlineDownloadProgress[point.id] =
+                total > 0 ? (completed / total).clamp(0.05, 1.0) : 1.0;
+            _notifySafe();
+          },
+        );
+      }
+
+      if (_isDisposed || !_savedOfflineIds.contains(point.id)) {
+        return;
+      }
+
+      final completedCard = SavedOfflineCard(
+        point: point,
+        detailJson: detailJson ?? _savedOfflineCards[point.id]?.detailJson,
+        tileCount: tileSummary.tileCount,
+        sizeBytes: tileSummary.sizeBytes,
+        savedAt: DateTime.now().toUtc(),
+      );
+      _savedOfflineCards[point.id] = completedCard;
+      await _offlineStore.upsertSavedCard(completedCard);
+    } finally {
+      _offlineDownloadProgress.remove(point.id);
+      _notifySafe();
+    }
+  }
+
+  /// Adds an offline Outbox draft to SQLite for later idempotent sync.
+  Future<void> queueOutboxDraft(OutboxDraft draft) async {
+    await _offlineStore.upsertOutboxDraft(draft);
+    _outboxDrafts = await _offlineStore.loadOutboxDrafts();
+    _notifySafe();
+  }
+
+  /// Removes an Outbox draft manually.
+  Future<void> deleteOutboxDraft(String clientUuid) async {
+    await _offlineStore.deleteOutboxDraft(clientUuid);
+    _outboxDrafts = await _offlineStore.loadOutboxDrafts();
+    _notifySafe();
+  }
+
+  /// Replays every queued Outbox draft against Supabase using its `client_uuid`.
+  /// Returns `(syncedCount, failedCount)`.
+  Future<({int synced, int failed})> syncOutbox(
+    PointRepository pointRepository,
+  ) async {
+    if (_isSyncingOutbox || _outboxDrafts.isEmpty) {
+      return (synced: 0, failed: 0);
+    }
+    _isSyncingOutbox = true;
+    _notifySafe();
+
+    var synced = 0;
+    var failed = 0;
+    try {
+      final snapshot = List<OutboxDraft>.from(_outboxDrafts);
+      for (final draft in snapshot) {
+        try {
+          await _replaySingleDraft(draft, pointRepository);
+          await _offlineStore.deleteOutboxDraft(draft.clientUuid);
+          synced += 1;
+        } on PointServiceException catch (error) {
+          failed += 1;
+          await _offlineStore.updateOutboxError(
+            draft.clientUuid,
+            error.message,
+          );
+        } catch (_) {
+          failed += 1;
+          await _offlineStore.updateOutboxError(
+            draft.clientUuid,
+            'Нет связи с сервером. Повторим позже.',
+          );
+        }
+      }
+      _outboxDrafts = await _offlineStore.loadOutboxDrafts();
+    } finally {
+      _isSyncingOutbox = false;
+      _notifySafe();
+    }
+    return (synced: synced, failed: failed);
+  }
+
+  Future<void> _replaySingleDraft(
+    OutboxDraft draft,
+    PointRepository repo,
+  ) async {
+    final p = draft.payload;
+    switch (draft.draftType) {
+      case OutboxDraftType.measurement:
+        await repo.addSpringMeasurement(
+          pointId: draft.pointId,
+          clientUuid: draft.clientUuid,
+          ppm: (p['ppm'] as num?)?.toInt(),
+          ph: (p['ph'] as num?)?.toDouble(),
+          tasteTags: (p['taste_tags'] as List<dynamic>? ?? const <dynamic>[])
+              .map((e) => e.toString())
+              .toList(),
+          notes: p['notes'] as String?,
+        );
+      case OutboxDraftType.teaReview:
+        await repo.addSpringTeaReview(
+          pointId: draft.pointId,
+          teaCategory: TeaCategory.fromApi(p['tea_category'] as String?),
+          rating: TeaRating.fromApi(p['rating'] as String?),
+          clientUuid: draft.clientUuid,
+          teaName: p['tea_name'] as String?,
+          notes: p['notes'] as String?,
+        );
+      case OutboxDraftType.checkin:
+        final dateStr = p['checked_date'] as String?;
+        await repo.createSpotCheckin(
+          pointId: draft.pointId,
+          clientUuid: draft.clientUuid,
+          teaName: p['tea_name'] as String?,
+          notes: p['notes'] as String?,
+          checkedDate: dateStr != null ? DateTime.tryParse(dateStr) : null,
+        );
+      case OutboxDraftType.comment:
+        await repo.addComment(
+          pointId: draft.pointId,
+          body: (p['body'] as String?) ?? '',
+          clientUuid: draft.clientUuid,
+        );
+      case OutboxDraftType.cacheFind:
+        await repo.addCacheFind(
+          cacheId: draft.pointId,
+          actionType: CacheFindAction.fromApi(p['action_type'] as String?),
+          clientUuid: draft.clientUuid,
+          note: p['note'] as String?,
+        );
+    }
+  }
+
+  /// Runs hybrid search across the full Supabase Russia/CIS database + Nominatim cities.
+  Future<void> runHybridSearch(String query) async {
+    final trimmed = query.trim();
+    final seq = ++_searchRequestSeq;
+    if (trimmed.length < 2) {
+      _hybridSearchResults = null;
+      _isSearchingRemote = false;
+      _notifySafe();
+      return;
+    }
+
+    _isSearchingRemote = true;
+    _notifySafe();
+
+    try {
+      final results = await _hybridSearchService.search(
+        query: trimmed,
+        proximity: _userLocation ?? defaultCenter,
+        localFallbackPoints: _allPoints,
+      );
+      if (_isDisposed || seq != _searchRequestSeq) {
+        return;
+      }
+      _hybridSearchResults = results;
+    } finally {
+      if (!_isDisposed && seq == _searchRequestSeq) {
+        _isSearchingRemote = false;
+        _notifySafe();
+      }
+    }
+  }
+
+  void clearHybridSearch() {
+    _searchRequestSeq += 1;
+    _hybridSearchResults = null;
+    _isSearchingRemote = false;
+    notifyListeners();
+  }
+
+  /// Flies the camera to a geocoded city/place and triggers a fresh viewport load.
+  void jumpToPlace(PlaceSearchResult place) {
+    _searchQuery = '';
+    _hybridSearchResults = null;
+    _isSearchingRemote = false;
+    _selectedPoint = null;
+    _emitCameraTarget(place.coordinates, place.suggestedZoom);
+    notifyListeners();
   }
 
   /// Reports a suspicious tea cache and immediately removes it from the map.

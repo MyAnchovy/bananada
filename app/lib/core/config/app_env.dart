@@ -63,6 +63,24 @@ final class AppEnv {
     final base = supabaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     return Uri.tryParse('$base/functions/v1/notify-telegram');
   }
+
+  /// Edge Function endpoint for passwordless Telegram Bot login (`telegram-auth`).
+  static Uri? get telegramAuthUri {
+    if (!isSupabaseConfigured) {
+      return null;
+    }
+    final base = supabaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    return Uri.tryParse('$base/functions/v1/telegram-auth');
+  }
+
+  /// Edge Function endpoint for self-service account deletion (`delete-account`).
+  static Uri? get deleteAccountUri {
+    if (!isSupabaseConfigured) {
+      return null;
+    }
+    final base = supabaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    return Uri.tryParse('$base/functions/v1/delete-account');
+  }
 }
 
 /// Brand constants and official community links.

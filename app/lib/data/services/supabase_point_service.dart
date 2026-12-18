@@ -1028,6 +1028,101 @@ class SupabasePointService {
     }
   }
 
+  /// Confirms that a public point exists and is accurate (`point_confirmations`).
+  /// Two confirmations from trusted+ users automatically promote newcomers.
+  Future<void> confirmPoint(String pointId) async {
+    final client = _requireAuthedClient();
+    final userId = client.auth.currentUser!.id;
+    try {
+      await client
+          .from('point_confirmations')
+          .insert(<String, dynamic>{
+            'point_id': pointId,
+            'user_id': userId,
+          })
+          .timeout(requestTimeout);
+    } on PostgrestException catch (error) {
+      if (error.code == '23505') {
+        return;
+      }
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Не удалось подтвердить точку.');
+    }
+  }
+
+  /// Removes the caller's previous confirmation on a point.
+  Future<void> unconfirmPoint(String pointId) async {
+    final client = _requireAuthedClient();
+    final userId = client.auth.currentUser!.id;
+    try {
+      await client
+          .from('point_confirmations')
+          .delete()
+          .eq('point_id', pointId)
+          .eq('user_id', userId)
+          .timeout(requestTimeout);
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Не удалось снять подтверждение.');
+    }
+  }
+
+  /// Submits a weighted community report against a point (`public.reports`).
+  Future<void> reportPoint({
+    required String pointId,
+    required String reason,
+    String? details,
+  }) async {
+    final client = _requireAuthedClient();
+    final userId = client.auth.currentUser!.id;
+    try {
+      await client
+          .from('reports')
+          .insert(<String, dynamic>{
+            'target_type': 'point',
+            'target_id': pointId,
+            'reporter_id': userId,
+            'reason': reason.trim(),
+            'details': _nullIfBlank(details),
+            'is_emergency_suspicious': false,
+          })
+          .timeout(requestTimeout);
+    } on PostgrestException catch (error) {
+      if (error.code == '23505') {
+        throw const PointServiceException(
+          'Вы уже отправляли жалобу на эту точку. Она в очереди проверки.',
+        );
+      }
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Не удалось отправить жалобу.');
+    }
+  }
+
+  /// Promotes a community member's trust level (keeper can grant `trusted`;
+  /// admin can grant `trusted` or `keeper`).
+  Future<void> promoteUserTrust({
+    required String targetUserId,
+    required TrustLevel newLevel,
+  }) async {
+    final client = _requireAuthedClient();
+    try {
+      await client.rpc<dynamic>(
+        'promote_user_trust',
+        params: <String, dynamic>{
+          'p_target_user_id': targetUserId,
+          'p_new_level': newLevel.apiValue,
+        },
+      ).timeout(requestTimeout);
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException('Не удалось обновить уровень доверия.');
+    }
+  }
+
   /// Decodes either a PostGIS GeoJSON Point map or a hex EWKB/WKB Point string
   /// (`ST_MakePoint(lng, lat)`) into a [LatLng] coordinate pair.
   static LatLng? decodeLocationPoint(Object? raw) {
@@ -1147,6 +1242,12 @@ class SupabasePointService {
     }
     if (lower.contains('private point')) {
       return 'Статус «Одобрено Восьмой\u00A0чашей» можно выдать только публичной точке.';
+    }
+    if (lower.contains('cannot confirm your own point')) {
+      return 'Свою точку подтверждать нельзя: её подтвердят другие участники.';
+    }
+    if (lower.contains('only active public points can be confirmed')) {
+      return 'Подтверждать можно только активные публичные точки.';
     }
     if (lower.contains('non_empty')) {
       return 'Укажите хотя бы один параметр: PPM, pH, теги вкуса или заметку.';

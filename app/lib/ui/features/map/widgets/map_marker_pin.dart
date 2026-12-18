@@ -61,7 +61,7 @@ class MapMarkerPin extends StatelessWidget {
 
     final statusParts = <String>[
       '${point.category.label}: ${point.title}',
-      if (isVerified) 'Одобрено Восьмой чашей',
+      if (isVerified) 'Одобрено Восьмой\u00A0чашей',
       if (point.hasAlert) 'Внимание: предупреждение о безопасности',
       if (point.cacheStatus?.needsAttention ?? false) point.cacheStatus!.label,
       if (point.isOsmRaw) 'OSM без замеров',

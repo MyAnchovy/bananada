@@ -1,4 +1,5 @@
 import 'package:bananada/data/services/demo_seed_points.dart';
+import 'package:bananada/data/services/offline_store.dart';
 import 'package:bananada/data/services/supabase_point_service.dart';
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/domain/models/moderation_models.dart';
@@ -119,16 +120,33 @@ abstract interface class PointRepository {
   Future<TelegramLinkToken> createTelegramLinkToken();
 
   Future<void> unlinkTelegram();
+
+  Future<void> confirmPoint(String pointId);
+
+  Future<void> unconfirmPoint(String pointId);
+
+  Future<void> reportPoint({
+    required String pointId,
+    required String reason,
+    String? details,
+  });
+
+  Future<void> promoteUserTrust({
+    required String targetUserId,
+    required TrustLevel newLevel,
+  });
 }
 
-/// Default [PointRepository] backed by [SupabasePointService] with rich
-/// synthesized detail views for offline/demo preview points.
+/// Default [PointRepository] backed by [SupabasePointService] with SQLite
+/// offline card fallback and rich synthesized detail views for demo points.
 class DefaultPointRepository implements PointRepository {
   DefaultPointRepository({
     required this._service,
+    this._offlineStore,
   });
 
   final SupabasePointService _service;
+  final OfflineStore? _offlineStore;
 
   @override
   Future<PointDetail?> fetchPointDetail(
@@ -145,7 +163,15 @@ class DefaultPointRepository implements PointRepository {
       }
     }
 
+    // Offline SQLite fallback for saved cards when forest/mobile signal is absent
+    final savedCard = await _offlineStore?.getSavedCard(pointId);
+    final offlineDetail = savedCard?.parsedDetail;
+    if (offlineDetail != null) {
+      return offlineDetail;
+    }
+
     final seedPoint = fallbackPoint ??
+        savedCard?.point ??
         DemoSeedPoints.moscowPreview
             .where((item) => item.id == pointId)
             .firstOrNull;
@@ -379,6 +405,40 @@ class DefaultPointRepository implements PointRepository {
   @override
   Future<void> unlinkTelegram() {
     return _service.unlinkTelegram();
+  }
+
+  @override
+  Future<void> confirmPoint(String pointId) {
+    return _service.confirmPoint(pointId);
+  }
+
+  @override
+  Future<void> unconfirmPoint(String pointId) {
+    return _service.unconfirmPoint(pointId);
+  }
+
+  @override
+  Future<void> reportPoint({
+    required String pointId,
+    required String reason,
+    String? details,
+  }) {
+    return _service.reportPoint(
+      pointId: pointId,
+      reason: reason,
+      details: details,
+    );
+  }
+
+  @override
+  Future<void> promoteUserTrust({
+    required String targetUserId,
+    required TrustLevel newLevel,
+  }) {
+    return _service.promoteUserTrust(
+      targetUserId: targetUserId,
+      newLevel: newLevel,
+    );
   }
 
   PointDetail _synthesizeDemoDetail(MapPoint point) {

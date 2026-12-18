@@ -12,6 +12,7 @@ import 'package:bananada/ui/features/cache_create/views/create_cache_screen.dart
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:bananada/ui/features/map/views/map_screen.dart';
 import 'package:bananada/ui/features/moderation/views/moderation_screen.dart';
+import 'package:bananada/ui/features/offline/views/offline_compass_screen.dart';
 import 'package:bananada/ui/features/offline/views/offline_screen.dart';
 import 'package:bananada/ui/features/point_create/views/create_point_screen.dart';
 import 'package:bananada/ui/features/point_detail/views/point_detail_screen.dart';
@@ -33,6 +34,7 @@ final class AppRoutes {
   static const String createPoint = '/create-point';
   static const String createCache = '/create-cache';
   static const String moderation = '/moderation';
+  static const String compass = '/compass';
   static const String pointDetail = '/point/:id';
   static const String editPoint = '/point/:id/edit';
 }
@@ -64,6 +66,7 @@ GoRouter createAppRouter({
     errorBuilder: (context, state) => MapScreen(
       viewModel: mapViewModel,
       locationService: locationService,
+      pointRepository: pointRepository,
       tileProvider: tileProvider,
     ),
     routes: <RouteBase>[
@@ -79,6 +82,7 @@ GoRouter createAppRouter({
                 builder: (context, state) => MapScreen(
                   viewModel: mapViewModel,
                   locationService: locationService,
+                  pointRepository: pointRepository,
                   tileProvider: tileProvider,
                 ),
               ),
@@ -164,6 +168,29 @@ GoRouter createAppRouter({
           pointRepository: pointRepository,
           telegramNotifyService: tgNotify,
         ),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.compass,
+        builder: (context, state) {
+          final point = state.extra is MapPoint
+              ? state.extra as MapPoint
+              : (mapViewModel.savedOfflinePoints.isNotEmpty
+                  ? mapViewModel.savedOfflinePoints.first
+                  : null);
+          if (point == null) {
+            return OfflineScreen(
+              mapViewModel: mapViewModel,
+              authViewModel: authViewModel,
+              pointRepository: pointRepository,
+            );
+          }
+          return OfflineCompassScreen(
+            point: point,
+            mapViewModel: mapViewModel,
+            tileProvider: tileProvider,
+          );
+        },
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,

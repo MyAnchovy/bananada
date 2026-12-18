@@ -6,11 +6,13 @@ import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/widgets/auth_email_otp_sheet.dart';
 import 'package:bananada/ui/core/widgets/nav_icon.dart';
+import 'package:bananada/ui/core/widgets/telegram_auth_sheet.dart';
 import 'package:bananada/ui/core/widgets/welcome_legend_dialog.dart';
 import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:bananada/ui/features/profile/widgets/telegram_moderation_panel.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Tab 4 («Профиль»): Email OTP sign-in, authenticated profile with editable
 /// display name & bespoke trust badge, Stage 6 Telegram sign-in notice,
@@ -27,58 +29,75 @@ class ProfileScreen extends StatelessWidget {
   final AuthViewModel authViewModel;
   final PointRepository pointRepository;
 
-  void _showStage6TelegramInfo(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.sm,
-            AppSpacing.md,
-            AppSpacing.xl,
+  Future<void> _openTelegramSignIn(BuildContext context) async {
+    final signedIn = await TelegramAuthSheet.show(
+      context,
+      authViewModel: authViewModel,
+      reasonText:
+          'Войдите через @${AppLinks.telegramBotUsername}, чтобы добавлять точки, замеры воды и отмечать тайники.',
+    );
+    if (signedIn && context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Добро пожаловать в «Бананаду»!'),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.borderStrong,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                'Вход через Telegram',
-                style: Theme.of(sheetContext).textTheme.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Авторизация через Telegram-бота подключается на Этапе 6. '
-                'Уже сейчас можно войти по электронной почте с одноразовым '
-                '6-значным кодом, чтобы добавлять точки, фото и замеры воды.',
-                style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
-                      height: 1.45,
-                    ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              FilledButton(
-                onPressed: () => Navigator.of(sheetContext).pop(),
-                child: const Text('Понятно'),
-              ),
-            ],
+        );
+    }
+  }
+
+  Future<void> _confirmAndDeleteAccount(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить аккаунт?'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'Ваш профиль, привязка Telegram и все личные («Только мне») точки будут '
+            'удалены без возможности восстановления. Публичные родники и замеры '
+            'останутся на карте анонимно.',
           ),
         ),
+        actions: <Widget>[
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.textSecondary,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.dangerDark,
+            ),
+            child: const Text('Удалить навсегда'),
+          ),
+        ],
       ),
     );
+
+    if (confirmed != true || !context.mounted) return;
+    final err = await authViewModel.deleteAccount();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(err ?? 'Аккаунт и личные данные удалены.'),
+        ),
+      );
+  }
+
+  Future<void> _openUpdateUrl(BuildContext context, String? rawUrl) async {
+    final target = (rawUrl != null && rawUrl.startsWith('https://'))
+        ? rawUrl
+        : AppLinks.telegramChannelUrl;
+    final uri = Uri.tryParse(target);
+    if (uri != null) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   Future<void> _openEmailSignIn(BuildContext context) async {
@@ -190,9 +209,12 @@ class ProfileScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: AppSpacing.sm),
                           Expanded(
-                            child: Text(
-                              'Уровни доверия сообщества',
-                              style: textTheme.titleMedium,
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                'Уровни доверия сообщества',
+                                style: textTheme.titleMedium,
+                              ),
                             ),
                           ),
                         ],
@@ -231,6 +253,59 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
 
               // Settings & app status (uniform 16dp horizontal inset & aligned trailing edge)
+              if (mapViewModel.updateStatus?.hasUpdate == true) ...<Widget>[
+                Card(
+                  color: AppColors.eighthCupSoft.withValues(alpha: 0.78),
+                  child: Padding(
+                    padding: AppSpacing.cardPadding,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            const Icon(
+                              Icons.system_update_rounded,
+                              color: AppColors.eighthCupText,
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  mapViewModel.updateStatus!.isRequired
+                                      ? 'Требуется обновление до v${mapViewModel.updateStatus!.latestVersion}'
+                                      : 'Доступна версия v${mapViewModel.updateStatus!.latestVersion}',
+                                  style: textTheme.titleSmall?.copyWith(
+                                    color: AppColors.eighthCupText,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          'У вас установлена v${mapViewModel.installedVersion}. Скачайте свежий APK из канала Восьмой\u00A0чаши.',
+                          style: textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        FilledButton.icon(
+                          onPressed: () => _openUpdateUrl(
+                            context,
+                            mapViewModel.updateStatus?.updateUrl,
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.eighthCupText,
+                          ),
+                          icon: const Icon(Icons.download_rounded, size: 18),
+                          label: const Text('Скачать обновление'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
               Card(
                 child: Column(
                   children: <Widget>[
@@ -241,7 +316,8 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       value: mapViewModel.showOsmSprings,
                       onChanged: (_) => mapViewModel.toggleOsmSprings(),
-                      activeThumbColor: AppColors.springPrimary,
+                      activeThumbColor: AppColors.surfacePrimary,
+                      activeTrackColor: AppColors.springPrimary,
                       secondary: const Icon(
                         Icons.layers_rounded,
                         color: AppColors.springPrimary,
@@ -293,7 +369,7 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       subtitle: Text(
                         '${_connectionLabel(mapViewModel.connectionStatus)} • '
-                        '${AppLinks.appName} v${mapViewModel.remoteConfig.latestAppVersion}',
+                        '${AppLinks.appName} v${mapViewModel.installedVersion}',
                         style: textTheme.bodySmall,
                       ),
                     ),
@@ -336,7 +412,10 @@ class ProfileScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text('Гость Бананады', style: textTheme.titleLarge),
+                      Semantics(
+                        header: true,
+                        child: Text('Гость Бананады', style: textTheme.titleLarge),
+                      ),
                       const SizedBox(height: AppSpacing.xxs),
                       Text(
                         'Войдите, чтобы добавлять точки, замеры воды '
@@ -356,7 +435,11 @@ class ProfileScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             OutlinedButton.icon(
-              onPressed: () => _showStage6TelegramInfo(context),
+              onPressed: () => _openTelegramSignIn(context),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.springDark,
+                side: const BorderSide(color: AppColors.springPrimary),
+              ),
               icon: const Icon(Icons.send_rounded, size: 20),
               label: const Text('Войти через Telegram'),
             ),
@@ -403,10 +486,18 @@ class ProfileScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(displayName, style: textTheme.titleLarge),
+                      Semantics(
+                        header: true,
+                        child: Text(displayName, style: textTheme.titleLarge),
+                      ),
                       if (email != null && email.isNotEmpty) ...<Widget>[
                         const SizedBox(height: 2),
-                        Text(email, style: textTheme.bodySmall),
+                        Text(
+                          email.endsWith('@telegram.bananada.app')
+                              ? 'Вход через Telegram'
+                              : email,
+                          style: textTheme.bodySmall,
+                        ),
                       ],
                       const SizedBox(height: AppSpacing.xxs),
                       Container(
@@ -421,7 +512,9 @@ class ProfileScreen extends StatelessWidget {
                         child: Text(
                           'Уровень: ${trust.label}',
                           style: textTheme.labelSmall?.copyWith(
-                            color: trustColor,
+                            color: trust == TrustLevel.newcomer
+                                ? AppColors.springDark
+                                : trustColor,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -446,13 +539,35 @@ class ProfileScreen extends StatelessWidget {
                   : () => _handleSignOut(context),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.dangerDark,
-                side: BorderSide(
-                  color: AppColors.dangerDark.withValues(alpha: 0.45),
-                ),
+                side: const BorderSide(color: AppColors.dangerDark),
               ),
               icon: const Icon(Icons.logout_rounded, size: 20),
               label: const Text('Выйти из аккаунта'),
             ),
+            if (trust != TrustLevel.admin) ...<Widget>[
+              const SizedBox(height: AppSpacing.xs),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  hint:
+                      'Откроет подтверждение безвозвратного удаления аккаунта',
+                  child: TextButton.icon(
+                    onPressed: authViewModel.isLoading
+                        ? null
+                        : () => _confirmAndDeleteAccount(context),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.dangerDark,
+                    ),
+                    icon: const Icon(Icons.delete_forever_outlined, size: 18),
+                    label: Text(
+                      authViewModel.isLoading
+                          ? 'Выполняем запрос...'
+                          : 'Удалить аккаунт и личные данные',
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -566,37 +681,62 @@ class _EditDisplayNameDialogState extends State<_EditDisplayNameDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Изменить имя'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          TextField(
-            controller: _controller,
-            enabled: !_isSaving,
-            maxLength: 50,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            onSubmitted: (_) => _submit(),
-            decoration: InputDecoration(
-              labelText: 'Публичное имя',
-              filled: true,
-              fillColor: AppColors.bgCanvas,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            TextField(
+              controller: _controller,
+              enabled: !_isSaving,
+              maxLength: 50,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                labelText: 'Публичное имя',
+                filled: true,
+                fillColor: AppColors.bgCanvas,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                ),
               ),
             ),
-          ),
-          if (_error != null)
-            Text(
-              _error!,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.dangerDark,
-                  ),
-            ),
-        ],
+            if (_error != null)
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.error_outline_rounded,
+                        size: 16,
+                        color: AppColors.dangerDark,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xxs),
+                    Expanded(
+                      child: Text(
+                        _error!,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppColors.dangerDark,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
       actions: <Widget>[
         TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: AppColors.textSecondary,
+          ),
           onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
           child: const Text('Отмена'),
         ),

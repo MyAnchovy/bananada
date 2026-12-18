@@ -1,8 +1,52 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/domain/models/point_detail.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Issued by `telegram-auth` (`action: "start"`) and bound to this device via
+/// [pollSecret].
+final class TelegramAuthChallenge {
+  const TelegramAuthChallenge({
+    required this.challengeCode,
+    required this.pollSecret,
+    required this.deepLink,
+    required this.expiresAt,
+  });
+
+  final String challengeCode;
+  final String pollSecret;
+  final String deepLink;
+  final DateTime expiresAt;
+}
+
+/// Outcome of polling or submitting a 6-digit backup code for Telegram Auth.
+enum TelegramAuthPollStatus {
+  pending,
+  verified,
+  wrongCode,
+  tooManyAttempts,
+  expired,
+  banned,
+  invalid,
+}
+
+/// Result returned by [AuthService.pollTelegramAuth] and [AuthService.verifyTelegramBackupCode].
+final class TelegramAuthPollResult {
+  const TelegramAuthPollResult({
+    required this.status,
+    this.profile,
+    this.attemptsLeft,
+    this.isNewUser = false,
+  });
+
+  final TelegramAuthPollStatus status;
+  final UserProfile? profile;
+  final int? attemptsLeft;
+  final bool isNewUser;
+}
 
 /// User-facing exception thrown by [AuthService] operations.
 class AuthServiceException implements Exception {
@@ -38,6 +82,15 @@ abstract interface class AuthService {
   });
   Future<UserProfile?> fetchCurrentProfile();
   Future<UserProfile> updateDisplayName(String displayName);
+  Future<TelegramAuthChallenge> startTelegramAuth();
+  Future<TelegramAuthPollResult> pollTelegramAuth(
+    TelegramAuthChallenge challenge,
+  );
+  Future<TelegramAuthPollResult> verifyTelegramBackupCode({
+    required TelegramAuthChallenge challenge,
+    required String backupCode,
+  });
+  Future<void> deleteAccount();
   Future<void> signOut();
 }
 
@@ -47,10 +100,12 @@ abstract interface class AuthService {
 class SupabaseAuthService implements AuthService {
   SupabaseAuthService({
     this._client,
+    http.Client? httpClient,
     this.requestTimeout = const Duration(seconds: 10),
-  });
+  }) : _httpClient = httpClient ?? http.Client();
 
   final SupabaseClient? _client;
+  final http.Client _httpClient;
   final Duration requestTimeout;
 
   @override
@@ -291,6 +346,256 @@ class SupabaseAuthService implements AuthService {
     } catch (_) {
       throw const AuthServiceException(
         'Не удалось обновить имя. Проверьте подключение к сети.',
+      );
+    }
+  }
+
+  @override
+  Future<TelegramAuthChallenge> startTelegramAuth() async {
+    final uri = AppEnv.telegramAuthUri;
+    if (_client == null || uri == null) {
+      throw const AuthServiceException(
+        'Облако не подключено. Вход через Telegram недоступен в демо-режиме.',
+      );
+    }
+
+    try {
+      final response = await _httpClient
+          .post(
+            uri,
+            headers: <String, String>{
+              'Content-Type': 'application/json',
+              'apikey': AppEnv.supabasePublishableKey,
+            },
+            body: jsonEncode(const <String, String>{'action': 'start'}),
+          )
+          .timeout(requestTimeout);
+
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode == 429) {
+        throw const AuthServiceException(
+          'Слишком много попыток входа. Подождите минуту и попробуйте снова.',
+        );
+      }
+      if (response.statusCode != 200 || decoded is! Map<String, dynamic>) {
+        throw const AuthServiceException(
+          'Не удалось начать вход через Telegram. Попробуйте позже.',
+        );
+      }
+
+      final code = (decoded['challenge_code'] as String?) ?? '';
+      final secret = (decoded['poll_secret'] as String?) ?? '';
+      final link = (decoded['deep_link'] as String?) ?? '';
+      final expiresRaw = (decoded['expires_at'] as String?) ?? '';
+      if (code.isEmpty || secret.isEmpty || link.isEmpty) {
+        throw const AuthServiceException('Сервер вернул неполный ответ для входа.');
+      }
+
+      return TelegramAuthChallenge(
+        challengeCode: code,
+        pollSecret: secret,
+        deepLink: link,
+        expiresAt: DateTime.tryParse(expiresRaw) ??
+            DateTime.now().toUtc().add(const Duration(minutes: 5)),
+      );
+    } on AuthServiceException {
+      rethrow;
+    } on TimeoutException {
+      throw const AuthServiceException(
+        'Сервер не ответил вовремя. Проверьте интернет и попробуйте снова.',
+      );
+    } catch (_) {
+      throw const AuthServiceException(
+        'Не удалось связаться с сервером Telegram-входа.',
+      );
+    }
+  }
+
+  @override
+  Future<TelegramAuthPollResult> pollTelegramAuth(
+    TelegramAuthChallenge challenge,
+  ) {
+    return _exchangeTelegramAuth(
+      action: 'poll',
+      challenge: challenge,
+    );
+  }
+
+  @override
+  Future<TelegramAuthPollResult> verifyTelegramBackupCode({
+    required TelegramAuthChallenge challenge,
+    required String backupCode,
+  }) {
+    return _exchangeTelegramAuth(
+      action: 'verify_code',
+      challenge: challenge,
+      backupCode: backupCode.trim(),
+    );
+  }
+
+  Future<TelegramAuthPollResult> _exchangeTelegramAuth({
+    required String action,
+    required TelegramAuthChallenge challenge,
+    String? backupCode,
+  }) async {
+    final client = _client;
+    final uri = AppEnv.telegramAuthUri;
+    if (client == null || uri == null) {
+      throw const AuthServiceException('Облако не подключено.');
+    }
+
+    try {
+      final response = await _httpClient
+          .post(
+            uri,
+            headers: <String, String>{
+              'Content-Type': 'application/json',
+              'apikey': AppEnv.supabasePublishableKey,
+            },
+            body: jsonEncode(<String, dynamic>{
+              'action': action,
+              'challenge_code': challenge.challengeCode,
+              'poll_secret': challenge.pollSecret,
+              'backup_code': ?backupCode,
+            }),
+          )
+          .timeout(requestTimeout);
+
+      if (response.statusCode >= 500 && action == 'poll') {
+        return const TelegramAuthPollResult(
+          status: TelegramAuthPollStatus.pending,
+        );
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) {
+        return TelegramAuthPollResult(
+          status: action == 'poll'
+              ? TelegramAuthPollStatus.pending
+              : TelegramAuthPollStatus.invalid,
+        );
+      }
+
+      final statusStr = (decoded['status'] as String?) ?? 'invalid';
+      if (statusStr == 'pending') {
+        return const TelegramAuthPollResult(
+          status: TelegramAuthPollStatus.pending,
+        );
+      }
+      if (statusStr == 'wrong_code') {
+        return TelegramAuthPollResult(
+          status: TelegramAuthPollStatus.wrongCode,
+          attemptsLeft: (decoded['attempts_left'] as num?)?.toInt(),
+        );
+      }
+      if (statusStr == 'too_many_attempts') {
+        return const TelegramAuthPollResult(
+          status: TelegramAuthPollStatus.tooManyAttempts,
+        );
+      }
+      if (statusStr == 'expired') {
+        return const TelegramAuthPollResult(
+          status: TelegramAuthPollStatus.expired,
+        );
+      }
+      if (statusStr == 'banned') {
+        return const TelegramAuthPollResult(
+          status: TelegramAuthPollStatus.banned,
+        );
+      }
+      if (statusStr != 'verified') {
+        return const TelegramAuthPollResult(
+          status: TelegramAuthPollStatus.invalid,
+        );
+      }
+
+      final tokenHash = (decoded['token_hash'] as String?) ?? '';
+      if (tokenHash.isEmpty) {
+        return const TelegramAuthPollResult(
+          status: TelegramAuthPollStatus.invalid,
+        );
+      }
+
+      await client.auth
+          .verifyOTP(
+            tokenHash: tokenHash,
+            type: OtpType.magiclink,
+          )
+          .timeout(requestTimeout);
+      final profile = await fetchCurrentProfile();
+      return TelegramAuthPollResult(
+        status: TelegramAuthPollStatus.verified,
+        profile: profile,
+        isNewUser: decoded['is_new_user'] == true,
+      );
+    } on AuthException catch (error) {
+      throw AuthServiceException(_mapAuthError(error.message));
+    } on TimeoutException {
+      if (action == 'poll') {
+        return const TelegramAuthPollResult(
+          status: TelegramAuthPollStatus.pending,
+        );
+      }
+      throw const AuthServiceException(
+        'Превышено время ожидания. Проверьте интернет и попробуйте ещё раз.',
+      );
+    } catch (_) {
+      if (action == 'poll') {
+        return const TelegramAuthPollResult(
+          status: TelegramAuthPollStatus.pending,
+        );
+      }
+      throw const AuthServiceException(
+        'Не удалось завершить вход через Telegram. Попробуйте ещё раз.',
+      );
+    }
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    final client = _client;
+    final uri = AppEnv.deleteAccountUri;
+    final accessToken = client?.auth.currentSession?.accessToken;
+    if (client == null || uri == null || accessToken == null) {
+      throw const AuthServiceException('Сначала войдите в аккаунт.');
+    }
+
+    try {
+      final response = await _httpClient
+          .post(
+            uri,
+            headers: <String, String>{
+              'Content-Type': 'application/json',
+              'apikey': AppEnv.supabasePublishableKey,
+              'Authorization': 'Bearer $accessToken',
+            },
+            body: jsonEncode(const <String, String>{'confirm': 'DELETE'}),
+          )
+          .timeout(requestTimeout);
+
+      if (response.statusCode != 200) {
+        String msg = 'Не удалось удалить аккаунт. Попробуйте позже.';
+        try {
+          final decoded = jsonDecode(response.body);
+          if (decoded is Map<String, dynamic> && decoded['error'] is String) {
+            msg = decoded['error'] as String;
+          }
+        } catch (_) {
+          // Keep generic error.
+        }
+        throw AuthServiceException(msg);
+      }
+
+      await signOut();
+    } on AuthServiceException {
+      rethrow;
+    } on TimeoutException {
+      throw const AuthServiceException(
+        'Сервер не ответил вовремя. Проверьте сеть и попробуйте снова.',
+      );
+    } catch (_) {
+      throw const AuthServiceException(
+        'Не удалось удалить аккаунт. Проверьте подключение к сети.',
       );
     }
   }

@@ -190,6 +190,124 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  Future<TelegramAuthChallenge?> startTelegramAuth() async {
+    _isLoading = true;
+    _errorMessage = null;
+    _notifySafe();
+
+    try {
+      return await _authService.startTelegramAuth();
+    } on AuthServiceException catch (error) {
+      _errorMessage = error.message;
+      return null;
+    } finally {
+      _isLoading = false;
+      _notifySafe();
+    }
+  }
+
+  Future<TelegramAuthPollResult> pollTelegramAuth(
+    TelegramAuthChallenge challenge,
+  ) async {
+    try {
+      final result = await _authService.pollTelegramAuth(challenge);
+      if (_isDisposed) {
+        return result;
+      }
+      if (result.status == TelegramAuthPollStatus.verified) {
+        _userId = _authService.currentUserId ?? result.profile?.id;
+        _userEmail = _authService.currentUserEmail ?? result.profile?.email;
+        _profile = result.profile;
+        _errorMessage = null;
+        _notifySafe();
+      } else if (result.status == TelegramAuthPollStatus.banned) {
+        _errorMessage = 'Вход недоступен: аккаунт ограничен модератором.';
+        _notifySafe();
+      } else if (result.status == TelegramAuthPollStatus.expired) {
+        _errorMessage = 'Время ожидания истекло. Попробуйте войти снова.';
+        _notifySafe();
+      }
+      return result;
+    } on AuthServiceException catch (error) {
+      _errorMessage = error.message;
+      _notifySafe();
+      return const TelegramAuthPollResult(
+        status: TelegramAuthPollStatus.invalid,
+      );
+    }
+  }
+
+  Future<TelegramAuthPollResult> verifyTelegramBackupCode({
+    required TelegramAuthChallenge challenge,
+    required String backupCode,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    _notifySafe();
+
+    try {
+      final result = await _authService.verifyTelegramBackupCode(
+        challenge: challenge,
+        backupCode: backupCode,
+      );
+      if (_isDisposed) {
+        return result;
+      }
+      switch (result.status) {
+        case TelegramAuthPollStatus.verified:
+          _userId = _authService.currentUserId ?? result.profile?.id;
+          _userEmail = _authService.currentUserEmail ?? result.profile?.email;
+          _profile = result.profile;
+        case TelegramAuthPollStatus.wrongCode:
+          final left = result.attemptsLeft;
+          _errorMessage = left != null
+              ? 'Неверный код. Осталось попыток: $left.'
+              : 'Неверный 6-значный код.';
+        case TelegramAuthPollStatus.tooManyAttempts:
+          _errorMessage = 'Слишком много неверных попыток. Запросите новую ссылку.';
+        case TelegramAuthPollStatus.expired:
+          _errorMessage = 'Код устарел. Нажмите «Войти через Telegram» снова.';
+        case TelegramAuthPollStatus.banned:
+          _errorMessage = 'Вход недоступен: аккаунт ограничен модератором.';
+        case TelegramAuthPollStatus.pending:
+          _errorMessage = 'Сначала нажмите Start в @bananada_bot в Telegram.';
+        case TelegramAuthPollStatus.invalid:
+          _errorMessage = 'Ссылка недействительна. Запросите вход заново.';
+      }
+      return result;
+    } on AuthServiceException catch (error) {
+      _errorMessage = error.message;
+      return const TelegramAuthPollResult(
+        status: TelegramAuthPollStatus.invalid,
+      );
+    } finally {
+      _isLoading = false;
+      _notifySafe();
+    }
+  }
+
+  Future<String?> deleteAccount() async {
+    _isLoading = true;
+    _errorMessage = null;
+    _notifySafe();
+
+    try {
+      await _authService.deleteAccount();
+      if (!_isDisposed) {
+        _userId = null;
+        _userEmail = null;
+        _profile = null;
+      }
+      return null;
+    } on AuthServiceException catch (error) {
+      _errorMessage = error.message;
+      return error.message;
+    } finally {
+      _isLoading = false;
+      _notifySafe();
+    }
+  }
+
   Future<void> signOut() async {
     _isLoading = true;
     _errorMessage = null;

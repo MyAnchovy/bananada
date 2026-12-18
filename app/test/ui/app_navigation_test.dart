@@ -106,7 +106,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Создано проектом «Восьмая\u00A0чаша»'), findsOneWidget);
-    expect(find.text('Telegram-канал «Восьмая чаша»'), findsOneWidget);
+    expect(find.text('Telegram-канал «Восьмая\u00A0чаша»'), findsOneWidget);
     expect(find.text('Сайт проекта 8cha.tilda.ws'), findsOneWidget);
 
     // Forbidden wording must never appear in the UI.
