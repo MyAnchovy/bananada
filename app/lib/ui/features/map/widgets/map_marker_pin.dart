@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
+import 'package:bananada/ui/core/widgets/point_category_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Branded outdoor map pin following the exact shapes, colors, z-hierarchy,
@@ -46,20 +47,6 @@ class MapMarkerPin extends StatelessWidget {
       return AppColors.springPrimary;
     }
     return AppColors.surfacePrimary;
-  }
-
-  IconData get _iconData {
-    if (point.isPrivate) {
-      return Icons.lock_rounded;
-    }
-    return switch (point.category) {
-      PointCategory.spot => Icons.emoji_food_beverage_rounded,
-      PointCategory.spring => Icons.water_drop_rounded,
-      PointCategory.cache => point.cacheFormat == CacheFormat.teaShelf
-          ? Icons.shelves
-          : Icons.inventory_2_rounded,
-      PointCategory.teahouse => Icons.storefront_rounded,
-    };
   }
 
   @override
@@ -138,8 +125,10 @@ class MapMarkerPin extends StatelessWidget {
                         ),
                         child: Align(
                           alignment: const Alignment(0, -0.22),
-                          child: Icon(
-                            _iconData,
+                          child: PointCategoryIcon(
+                            category: point.category,
+                            cacheFormat: point.cacheFormat,
+                            isPrivatePin: point.isPrivate,
                             size: isVerified
                                 ? 20
                                 : (point.isOsmRaw ? 14 : 17),

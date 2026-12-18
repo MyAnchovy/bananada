@@ -25,6 +25,7 @@ class PointDetailViewModel extends ChangeNotifier {
   bool _isLoading = false;
   bool _isMutating = false;
   bool _isUploadingPhoto = false;
+  String? _uploadProgressText;
   String? _errorMessage;
   bool _isDisposed = false;
 
@@ -32,6 +33,7 @@ class PointDetailViewModel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isMutating => _isMutating;
   bool get isUploadingPhoto => _isUploadingPhoto;
+  String? get uploadProgressText => _uploadProgressText;
   String? get errorMessage => _errorMessage;
 
   Future<void> loadDetail() async {
@@ -61,37 +63,75 @@ class PointDetailViewModel extends ChangeNotifier {
     }
   }
 
-  Future<({bool added, String? error})> uploadAndAttachPhoto({
+  Future<({int addedCount, String? error})> uploadAndAttachPhoto({
     required ImageSource source,
     required String? accessToken,
+    int maxBatch = 5,
   }) async {
     _isUploadingPhoto = true;
+    _uploadProgressText = 'Загрузка...';
     _notifySafe();
 
     try {
+      final baseOrder = _detail?.photos.length ?? 0;
+      if (source == ImageSource.gallery && maxBatch > 1) {
+        final batch = await _photoUploadService.pickMultipleFromGalleryAndUpload(
+          maxCount: maxBatch,
+          accessToken: accessToken,
+          onProgress: (current, total) {
+            _uploadProgressText =
+                total > 1 ? 'Фото $current из $total...' : 'Загрузка...';
+            _notifySafe();
+          },
+        );
+        if (_isDisposed) {
+          return (addedCount: 0, error: null);
+        }
+
+        var attached = 0;
+        String? attachError = batch.errorMessage;
+        for (var i = 0; i < batch.uploaded.length; i++) {
+          try {
+            await _pointRepository.addPointPhoto(
+              pointId: pointId,
+              photo: batch.uploaded[i],
+              sortOrder: (baseOrder + i).clamp(0, 100),
+            );
+            attached += 1;
+          } on PointServiceException catch (error) {
+            attachError = error.message;
+            break;
+          }
+        }
+        if (attached > 0) {
+          await loadDetail();
+        }
+        return (addedCount: attached, error: attachError);
+      }
+
       final uploaded = await _photoUploadService.pickAndUpload(
         source: source,
         accessToken: accessToken,
       );
       if (uploaded == null || _isDisposed) {
-        return (added: false, error: null);
+        return (addedCount: 0, error: null);
       }
-      final nextOrder = _detail?.photos.length ?? 0;
       await _pointRepository.addPointPhoto(
         pointId: pointId,
         photo: uploaded,
-        sortOrder: nextOrder,
+        sortOrder: baseOrder.clamp(0, 100),
       );
       await loadDetail();
-      return (added: true, error: null);
+      return (addedCount: 1, error: null);
     } on PhotoUploadException catch (error) {
-      return (added: false, error: error.message);
+      return (addedCount: 0, error: error.message);
     } on PointServiceException catch (error) {
-      return (added: false, error: error.message);
+      return (addedCount: 0, error: error.message);
     } catch (_) {
-      return (added: false, error: 'Не удалось добавить фотографию.');
+      return (addedCount: 0, error: 'Не удалось добавить фотографию.');
     } finally {
       _isUploadingPhoto = false;
+      _uploadProgressText = null;
       _notifySafe();
     }
   }

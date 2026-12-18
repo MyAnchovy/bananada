@@ -1,6 +1,8 @@
 import 'package:bananada/data/repositories/map_repository.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
+import 'package:bananada/ui/core/widgets/nav_icon.dart';
+import 'package:bananada/ui/core/widgets/point_category_icon.dart';
 import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -125,13 +127,21 @@ class MapFilterChipButton extends StatelessWidget {
         MapFilter.caches => AppColors.cachePrimary,
       };
 
-  IconData? get _icon => switch (filter) {
-        MapFilter.all => null,
-        MapFilter.only8Cha => Icons.verified_rounded,
-        MapFilter.springs => Icons.water_drop_rounded,
-        MapFilter.spots => Icons.emoji_food_beverage_rounded,
-        MapFilter.caches => Icons.inventory_2_rounded,
-      };
+  bool get _hasIcon => filter != MapFilter.all;
+
+  Widget? _buildFilterIcon(Color color) {
+    return switch (filter) {
+      MapFilter.all => null,
+      MapFilter.only8Cha => Icon(Icons.verified_rounded, size: 16, color: color),
+      MapFilter.springs => Icon(Icons.water_drop_rounded, size: 16, color: color),
+      MapFilter.spots => NavSvgIcon(
+          assetPath: PointCategoryIcon.teaSpotSvgAsset,
+          size: 17,
+          color: color,
+        ),
+      MapFilter.caches => Icon(Icons.inventory_2_rounded, size: 16, color: color),
+    };
+  }
 
   Color get _inactiveIconColor => switch (filter) {
         MapFilter.all => AppColors.textSecondary,
@@ -175,7 +185,7 @@ class MapFilterChipButton extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                _icon != null ? AppSpacing.sm : AppSpacing.md,
+                _hasIcon ? AppSpacing.sm : AppSpacing.md,
                 AppSpacing.sm,
                 AppSpacing.md,
                 AppSpacing.sm,
@@ -184,14 +194,12 @@ class MapFilterChipButton extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  if (_icon != null) ...<Widget>[
-                    Icon(
-                      _icon,
-                      size: 16,
-                      color: isSelected
+                  if (_hasIcon) ...<Widget>[
+                    _buildFilterIcon(
+                      isSelected
                           ? AppColors.surfacePrimary
                           : _inactiveIconColor,
-                    ),
+                    )!,
                     const SizedBox(width: AppSpacing.xs),
                   ],
                   Text(

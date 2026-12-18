@@ -30,6 +30,16 @@ class _FakePointRepository implements PointRepository {
   }
 
   @override
+  Future<void> updateSpotOrSpring(UpdatePointRequest request) async {}
+
+  @override
+  Future<void> setCoverPointPhoto({
+    required String pointId,
+    required String coverPhotoId,
+    required List<PointPhoto> editablePhotos,
+  }) async {}
+
+  @override
   Future<PointDetail?> fetchPointDetail(String pointId, {MapPoint? fallbackPoint}) async =>
       null;
 
@@ -92,6 +102,8 @@ class _FakePointRepository implements PointRepository {
 
 class _FakePhotoUploadService implements PhotoUploadService {
   int uploadCount = 0;
+  int galleryBatchSize = 1;
+  int? lastMaxCount;
 
   @override
   Future<UploadedPhoto?> pickAndUpload({
@@ -105,6 +117,30 @@ class _FakePhotoUploadService implements PhotoUploadService {
       fullPath: 'u-1/photo_${uploadCount}_full.webp',
       thumbPath: 'u-1/photo_${uploadCount}_thumb.webp',
     );
+  }
+
+  @override
+  Future<PhotoBatchUploadResult> pickMultipleFromGalleryAndUpload({
+    required int maxCount,
+    required String? accessToken,
+    String purpose = 'point',
+    void Function(int current, int total)? onProgress,
+  }) async {
+    lastMaxCount = maxCount;
+    final count = galleryBatchSize.clamp(0, maxCount);
+    final results = <UploadedPhoto>[];
+    for (var i = 0; i < count; i++) {
+      onProgress?.call(i + 1, count);
+      uploadCount += 1;
+      results.add(
+        UploadedPhoto(
+          bucket: 'point-photos',
+          fullPath: 'u-1/photo_${uploadCount}_full.webp',
+          thumbPath: 'u-1/photo_${uploadCount}_thumb.webp',
+        ),
+      );
+    }
+    return PhotoBatchUploadResult(uploaded: results);
   }
 }
 
@@ -224,6 +260,27 @@ void main() {
       expect(result.isSuccess, isTrue);
       expect(vm.coordinates.latitude, closeTo(55.8123, 1e-4));
       expect(vm.coordinates.longitude, closeTo(37.5432, 1e-4));
+    });
+
+    test('multi-photo gallery picker uploads up to 5 photos in one batch', () async {
+      photoService.galleryBatchSize = 3;
+      final firstErr = await vm.pickAndUploadPhoto(
+        source: ImageSource.gallery,
+        accessToken: 'jwt',
+      );
+      expect(firstErr, isNull);
+      expect(photoService.lastMaxCount, 5);
+      expect(vm.photos.length, 3);
+
+      // Only 2 slots remain, so next batch caps at maxCount = 2.
+      photoService.galleryBatchSize = 5;
+      final secondErr = await vm.pickAndUploadPhoto(
+        source: ImageSource.gallery,
+        accessToken: 'jwt',
+      );
+      expect(secondErr, isNull);
+      expect(photoService.lastMaxCount, 2);
+      expect(vm.photos.length, 5);
     });
   });
 }

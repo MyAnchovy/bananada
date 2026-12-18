@@ -3,6 +3,7 @@ import 'package:bananada/data/repositories/point_repository.dart';
 import 'package:bananada/data/services/location_service.dart';
 import 'package:bananada/data/services/photo_upload_service.dart';
 import 'package:bananada/domain/models/map_point.dart';
+import 'package:bananada/domain/models/point_detail.dart';
 import 'package:bananada/ui/core/widgets/scaffold_with_nav_bar.dart';
 import 'package:bananada/ui/features/about/views/about_screen.dart';
 import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
@@ -11,6 +12,7 @@ import 'package:bananada/ui/features/map/views/map_screen.dart';
 import 'package:bananada/ui/features/offline/views/offline_screen.dart';
 import 'package:bananada/ui/features/point_create/views/create_point_screen.dart';
 import 'package:bananada/ui/features/point_detail/views/point_detail_screen.dart';
+import 'package:bananada/ui/features/point_edit/views/edit_point_screen.dart';
 import 'package:bananada/ui/features/profile/views/profile_screen.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
@@ -26,6 +28,7 @@ final class AppRoutes {
   static const String profile = '/profile';
   static const String createPoint = '/create-point';
   static const String pointDetail = '/point/:id';
+  static const String editPoint = '/point/:id/edit';
 }
 
 /// Builds the declarative [GoRouter] tree with [StatefulShellRoute.indexedStack]
@@ -136,6 +139,31 @@ GoRouter createAppRouter({
           return PointDetailScreen(
             pointId: pointId,
             initialPoint: initialPoint,
+            mapViewModel: mapViewModel,
+            authViewModel: authViewModel,
+            pointRepository: pointRepository,
+            photoUploadService: photoUploadService,
+          );
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.editPoint,
+        builder: (context, state) {
+          final detail = state.extra is PointDetail
+              ? state.extra as PointDetail
+              : null;
+          if (detail == null) {
+            return PointDetailScreen(
+              pointId: state.pathParameters['id'] ?? '',
+              mapViewModel: mapViewModel,
+              authViewModel: authViewModel,
+              pointRepository: pointRepository,
+              photoUploadService: photoUploadService,
+            );
+          }
+          return EditPointScreen(
+            initialDetail: detail,
             mapViewModel: mapViewModel,
             authViewModel: authViewModel,
             pointRepository: pointRepository,

@@ -117,14 +117,33 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
       source: source,
       accessToken: widget.authViewModel.accessToken,
     );
-    if (outcome.error != null) {
-      _showSnack(outcome.error!);
-    } else if (outcome.added) {
+    if (outcome.addedCount > 0) {
       final updated = _viewModel.detail?.point;
       if (updated != null && !updated.isDemo) {
         widget.mapViewModel.insertOrUpdateLocalPoint(updated);
       }
+    }
+    if (outcome.error != null) {
+      _showSnack(outcome.error!);
+    } else if (outcome.addedCount == 1) {
       _showSnack('Фотография добавлена.');
+    } else if (outcome.addedCount > 1) {
+      _showSnack('Добавлено фотографий: ${outcome.addedCount}.');
+    }
+  }
+
+  Future<void> _handleEditPoint(PointDetail detail) async {
+    final changed = await context.push<bool>(
+      '/point/${detail.point.id}/edit',
+      extra: detail,
+    );
+    if (changed == true && mounted) {
+      await _viewModel.loadDetail();
+      final updated = _viewModel.detail?.point;
+      if (updated != null && !updated.isDemo) {
+        widget.mapViewModel.insertOrUpdateLocalPoint(updated);
+        widget.mapViewModel.loadMyPrivatePoints(widget.pointRepository);
+      }
     }
   }
 
@@ -304,43 +323,73 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[_viewModel, widget.mapViewModel]),
+      listenable: Listenable.merge(<Listenable>[
+        _viewModel,
+        widget.mapViewModel,
+        widget.authViewModel,
+      ]),
       builder: (context, _) {
         final detail = _viewModel.detail;
         final point = detail?.point ?? widget.initialPoint;
+        final trust = widget.authViewModel.profile?.trustLevel;
+        final isModerator =
+            trust == TrustLevel.keeper || trust == TrustLevel.admin;
+        final canEditPoint = detail != null &&
+            !detail.point.isDemo &&
+            (detail.point.category == PointCategory.spot ||
+                detail.point.category == PointCategory.spring) &&
+            (detail.isMine || (isModerator && !detail.point.isPrivate));
+        final canDeletePoint = detail != null &&
+            !detail.point.isDemo &&
+            ((detail.isMine && !detail.point.isVerifiedBy8Cha) ||
+                (isModerator && !detail.point.isPrivate));
 
         return Scaffold(
           appBar: AppBar(
             title: Text(point?.category.label ?? 'Карточка точки'),
             actions: <Widget>[
-              if (detail != null &&
-                  detail.isMine &&
-                  !detail.point.isDemo &&
-                  !detail.point.isVerifiedBy8Cha)
+              if (canEditPoint)
+                IconButton(
+                  onPressed: _viewModel.isMutating
+                      ? null
+                      : () => _handleEditPoint(detail),
+                  tooltip: 'Редактировать точку',
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+              if (canDeletePoint)
                 IconButton(
                   onPressed: _viewModel.isMutating
                       ? null
                       : () => _handleDeleteOwnPoint(detail.point),
-                  tooltip: 'Удалить свою точку',
-                  icon: const Icon(
+                  tooltip: detail.isMine
+                      ? 'Удалить свою точку'
+                      : 'Удалить точку',
+                  icon: Icon(
                     Icons.delete_outline_rounded,
-                    color: AppColors.dangerDark,
+                    color: _viewModel.isMutating ? null : AppColors.dangerDark,
                   ),
                 ),
             ],
           ),
-          body: _buildBody(context, detail),
+          body: _buildBody(context, detail, isModerator: isModerator),
         );
       },
     );
   }
 
-  Widget _buildBody(BuildContext context, PointDetail? detail) {
+  Widget _buildBody(
+    BuildContext context,
+    PointDetail? detail, {
+    required bool isModerator,
+  }) {
     final textTheme = Theme.of(context).textTheme;
 
     if (_viewModel.isLoading && detail == null) {
       return const Center(
-        child: CircularProgressIndicator(color: AppColors.spotPrimary),
+        child: CircularProgressIndicator(
+          color: AppColors.spotPrimary,
+          semanticsLabel: 'Загрузка карточки точки',
+        ),
       );
     }
 
@@ -391,7 +440,9 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
           PhotoGallerySection(
             photos: detail.photos,
             isUploading: _viewModel.isUploadingPhoto,
+            uploadProgressText: _viewModel.uploadProgressText,
             isDemoPoint: point.isDemo,
+            isModerator: isModerator,
             onPickSource: _handleAddPhoto,
             onDeleteOwnPhoto: (photo) => _handleDeleteSubRecord(
               table: 'point_photos',
@@ -459,55 +510,94 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
           const SizedBox(height: AppSpacing.md),
 
           // Coordinates copy chip
-          Semantics(
-            button: true,
-            excludeSemantics: true,
-            label:
-                'Скопировать координаты ${point.lat.toStringAsFixed(5)}, '
-                '${point.lng.toStringAsFixed(5)}',
-            child: Material(
-              color: AppColors.surfacePrimary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                side: const BorderSide(color: AppColors.borderSubtle),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => _copyCoords(point),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.sm,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        const Icon(
-                          Icons.pin_drop_outlined,
-                          size: 20,
-                          color: AppColors.textSecondary,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(
-                          child: Text(
-                            '${point.lat.toStringAsFixed(5)}, '
-                            '${point.lng.toStringAsFixed(5)}',
-                            style: AppTypography.tabularLabel(
-                              color: AppColors.textPrimary,
-                            ),
+          Builder(
+            builder: (context) {
+              final isLargeText =
+                  MediaQuery.textScalerOf(context).scale(14) > 18;
+              final formattedCoords =
+                  '${point.lat.toStringAsFixed(5)}, ${point.lng.toStringAsFixed(5)}';
+              return Semantics(
+                container: true,
+                button: true,
+                label: 'Скопировать координаты $formattedCoords',
+                child: Material(
+                  color: AppColors.surfacePrimary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    side: const BorderSide(color: AppColors.borderSubtle),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _copyCoords(point),
+                    child: ExcludeSemantics(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.sm,
                           ),
+                          child: isLargeText
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Row(
+                                      children: <Widget>[
+                                        const Icon(
+                                          Icons.pin_drop_outlined,
+                                          size: 20,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                        const SizedBox(width: AppSpacing.xs),
+                                        Expanded(
+                                          child: Text(
+                                            formattedCoords,
+                                            style: AppTypography.tabularLabel(
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: AppSpacing.xxs),
+                                    Text(
+                                      'Скопировать',
+                                      style: textTheme.labelMedium
+                                          ?.copyWith(color: accent),
+                                    ),
+                                  ],
+                                )
+                              : Row(
+                                  children: <Widget>[
+                                    const Icon(
+                                      Icons.pin_drop_outlined,
+                                      size: 20,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Expanded(
+                                      child: Text(
+                                        formattedCoords,
+                                        style: AppTypography.tabularLabel(
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Text(
+                                      'Скопировать',
+                                      style: textTheme.labelMedium
+                                          ?.copyWith(color: accent),
+                                    ),
+                                  ],
+                                ),
                         ),
-                        Text(
-                          'Скопировать',
-                          style: textTheme.labelMedium?.copyWith(color: accent),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
           const SizedBox(height: AppSpacing.sm),
 
@@ -644,7 +734,10 @@ class _PointDetailScreenState extends State<PointDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text('Чайный тайник', style: textTheme.titleMedium),
+            Semantics(
+              header: true,
+              child: Text('Чайный тайник', style: textTheme.titleMedium),
+            ),
             const SizedBox(height: AppSpacing.xs),
             if (cache != null && cache.radiusMeters > 0)
               Text(

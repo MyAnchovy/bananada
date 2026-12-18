@@ -93,6 +93,7 @@ class CreateStepDetails extends StatelessWidget {
           photos: viewModel.photos,
           maxPhotos: CreatePointViewModel.maxPhotos,
           isUploading: viewModel.isUploadingPhoto,
+          uploadProgressText: viewModel.uploadProgressText,
           helperText: 'Первое фото станет обложкой карточки на карте.',
           onPickSource: onPickPhoto,
           onRemoveAt: viewModel.removePhotoAt,

@@ -4,6 +4,7 @@ import 'package:bananada/domain/models/point_detail.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/widgets/nav_icon.dart';
+import 'package:bananada/ui/core/widgets/point_category_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Spot details (heating + OPR/CO safety, silence, amenities, seasonality)
@@ -125,8 +126,9 @@ class SpotCheckinsSection extends StatelessWidget {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    const Icon(
-                      Icons.emoji_food_beverage_rounded,
+                    const NavSvgIcon(
+                      assetPath: PointCategoryIcon.teaSpotSvgAsset,
+                      size: 22,
                       color: AppColors.spotPrimary,
                     ),
                     const SizedBox(width: AppSpacing.xs),

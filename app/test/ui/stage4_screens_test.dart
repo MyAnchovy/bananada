@@ -16,9 +16,12 @@ import 'package:bananada/ui/core/theme/app_theme.dart';
 import 'package:bananada/ui/core/widgets/auth_email_otp_sheet.dart';
 import 'package:bananada/ui/core/widgets/navigator_chooser_sheet.dart';
 import 'package:bananada/ui/features/auth/view_models/auth_view_model.dart';
+import 'package:bananada/ui/features/map/view_models/map_view_model.dart';
 import 'package:bananada/ui/features/point_detail/widgets/add_checkin_sheet.dart';
 import 'package:bananada/ui/features/point_detail/widgets/add_measurement_sheet.dart';
 import 'package:bananada/ui/features/point_detail/widgets/add_tea_review_sheet.dart';
+import 'package:bananada/ui/features/point_edit/views/edit_point_screen.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
@@ -173,10 +176,35 @@ class _FakePhotoService implements PhotoUploadService {
       localPreviewBytes: _transparentTileBytes,
     );
   }
+
+  @override
+  Future<PhotoBatchUploadResult> pickMultipleFromGalleryAndUpload({
+    required int maxCount,
+    required String? accessToken,
+    String purpose = 'point',
+    void Function(int current, int total)? onProgress,
+  }) async {
+    final count = maxCount >= 2 ? 2 : 1;
+    final uploaded = <UploadedPhoto>[];
+    for (var i = 0; i < count; i++) {
+      onProgress?.call(i + 1, count);
+      uploaded.add(
+        UploadedPhoto(
+          bucket: 'point-photos',
+          fullPath: 'user-1/batch_${i + 1}_full.webp',
+          thumbPath: 'user-1/batch_${i + 1}_thumb.webp',
+          localPreviewBytes: _transparentTileBytes,
+        ),
+      );
+    }
+    return PhotoBatchUploadResult(uploaded: uploaded);
+  }
 }
 
 class _FakePointRepo implements PointRepository {
   CreatePointRequest? lastCreated;
+  UpdatePointRequest? lastUpdated;
+  String? lastCoverPhotoId;
   final List<MapPoint> privatePoints = <MapPoint>[
     MapPoint(
       id: 'priv-1',
@@ -303,6 +331,20 @@ class _FakePointRepo implements PointRepository {
   Future<String> createSpotOrSpring(CreatePointRequest request) async {
     lastCreated = request;
     return 'created-spot-id';
+  }
+
+  @override
+  Future<void> updateSpotOrSpring(UpdatePointRequest request) async {
+    lastUpdated = request;
+  }
+
+  @override
+  Future<void> setCoverPointPhoto({
+    required String pointId,
+    required String coverPhotoId,
+    required List<PointPhoto> editablePhotos,
+  }) async {
+    lastCoverPhotoId = coverPhotoId;
   }
 
   @override
@@ -696,6 +738,191 @@ void main() {
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(textContrastGuideline));
 
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Stage 4.5: EditPointScreen updates title, visibility & passes 1.5x a11y guidelines',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final pointRepo = _FakePointRepo();
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: BananadaApp(
+              mapRepository: _FakeMapRepo(),
+              pointRepository: pointRepo,
+              authService: _FakeAuthService(signedIn: true),
+              photoUploadService: _FakePhotoService(),
+              locationService: _FakeLocationService(),
+              tileProvider: _MemoryTileProvider(),
+              useGoogleFonts: false,
+              showWelcomeOnStart: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open own private point from Offline -> «Личные» (non-demo point so Edit is shown)
+        await tester.tap(find.text('Офлайн'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Личные'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Открыть'));
+        await tester.pumpAndSettle();
+
+        // Tap Edit button in AppBar
+        await tester.tap(find.byTooltip('Редактировать точку'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Редактировать точку'), findsOneWidget);
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+        // Edit title and switch visibility from private -> public
+        await tester.enterText(
+          find.byType(TextField).first,
+          'Обновлённая поляна у ручья',
+        );
+        await tester.tap(find.text('Публичная'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Сохранить изменения'));
+        await tester.pumpAndSettle();
+
+        expect(pointRepo.lastUpdated, isNotNull);
+        expect(pointRepo.lastUpdated!.title, 'Обновлённая поляна у ручья');
+        expect(pointRepo.lastUpdated!.visibility, 'public');
+        expect(tester.takeException(), isNull);
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Stage 4.5: Spring EditPointScreen with photos preserves SemanticsAction.tap & 1.5x a11y',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final pointRepo = _FakePointRepo();
+      final mapVm = MapViewModel(repository: _FakeMapRepo());
+      final authVm = AuthViewModel(authService: _FakeAuthService(signedIn: true));
+      addTearDown(mapVm.dispose);
+      addTearDown(authVm.dispose);
+
+      final springDetail = PointDetail(
+        point: MapPoint(
+          id: 'spring-own-1',
+          category: PointCategory.spring,
+          title: 'Божественный родник',
+          lat: 55.81234,
+          lng: 37.54321,
+          updatedAt: DateTime.utc(2026, 12, 18),
+        ),
+        isMine: true,
+        springDetails: const SpringDetails(
+          pointId: 'spring-own-1',
+          sesStatus: SesStatus.unknown,
+        ),
+        photos: <PointPhoto>[
+          PointPhoto(
+            id: 'photo-1',
+            pointId: 'spring-own-1',
+            thumbPath: 'u/p1_thumb.webp',
+            fullPath: 'u/p1_full.webp',
+            sortOrder: 0,
+            createdAt: DateTime.utc(2026, 12, 18),
+            isMine: true,
+          ),
+          PointPhoto(
+            id: 'photo-2',
+            pointId: 'spring-own-1',
+            thumbPath: 'u/p2_thumb.webp',
+            fullPath: 'u/p2_full.webp',
+            sortOrder: 1,
+            createdAt: DateTime.utc(2026, 12, 18),
+            isMine: true,
+          ),
+        ],
+      );
+
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: MaterialApp(
+              theme: AppTheme.light(useGoogleFonts: false),
+              home: EditPointScreen(
+                initialDetail: springDetail,
+                mapViewModel: mapVm,
+                authViewModel: authVm,
+                pointRepository: pointRepo,
+                photoUploadService: _FakePhotoService(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Scroll photo manager & SES options into view and check tap action
+        final verticalScroll = find.byType(Scrollable).first;
+        await tester.scrollUntilVisible(
+          find.byTooltip('Сделать фото 2 обложкой'),
+          200,
+          scrollable: verticalScroll,
+        );
+        await tester.pumpAndSettle();
+
+        final addPhotoNode = tester.getSemantics(
+          find.bySemanticsLabel('Добавить фотографии к точке'),
+        );
+        expect(
+          addPhotoNode.getSemanticsData().hasAction(SemanticsAction.tap),
+          isTrue,
+        );
+
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+        // Tap «Сделать фото 2 обложкой» star button
+        await tester.tap(find.byTooltip('Сделать фото 2 обложкой'));
+        await tester.pumpAndSettle();
+        expect(pointRepo.lastCoverPhotoId, 'photo-2');
+
+        // Scroll to SES status radio cards & verify 1.5x layout + a11y
+        await tester.scrollUntilVisible(
+          find.text('Установлен знак запрета'),
+          220,
+          scrollable: verticalScroll,
+        );
+        await tester.pumpAndSettle();
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
         expect(tester.takeException(), isNull);
       } finally {
         semanticsHandle.dispose();

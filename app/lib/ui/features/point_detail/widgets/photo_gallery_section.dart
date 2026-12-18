@@ -15,6 +15,8 @@ class PhotoGallerySection extends StatefulWidget {
     required this.isDemoPoint,
     required this.onPickSource,
     required this.onDeleteOwnPhoto,
+    this.uploadProgressText,
+    this.isModerator = false,
     super.key,
   });
 
@@ -23,6 +25,8 @@ class PhotoGallerySection extends StatefulWidget {
   final bool isDemoPoint;
   final Future<void> Function(ImageSource source) onPickSource;
   final Future<void> Function(PointPhoto photo) onDeleteOwnPhoto;
+  final String? uploadProgressText;
+  final bool isModerator;
 
   @override
   State<PhotoGallerySection> createState() => _PhotoGallerySectionState();
@@ -76,22 +80,22 @@ class _PhotoGallerySectionState extends State<PhotoGallerySection> {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'EXIF и GPS-метки удаляются автоматически.',
+                'В галерее можно выбрать сразу до 5 снимков. EXIF и GPS-метки удаляются автоматически.',
                 style: Theme.of(sheetContext).textTheme.bodySmall,
               ),
               const SizedBox(height: AppSpacing.md),
               FilledButton.icon(
                 onPressed: () =>
-                    Navigator.of(sheetContext).pop(ImageSource.camera),
-                icon: const Icon(Icons.photo_camera_rounded, size: 20),
-                label: const Text('Снять на камеру'),
+                    Navigator.of(sheetContext).pop(ImageSource.gallery),
+                icon: const Icon(Icons.photo_library_rounded, size: 20),
+                label: const Text('Выбрать из галереи (до 5 фото)'),
               ),
               const SizedBox(height: AppSpacing.sm),
               OutlinedButton.icon(
                 onPressed: () =>
-                    Navigator.of(sheetContext).pop(ImageSource.gallery),
-                icon: const Icon(Icons.photo_library_outlined, size: 20),
-                label: const Text('Выбрать из галереи'),
+                    Navigator.of(sheetContext).pop(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined, size: 20),
+                label: const Text('Снять на камеру'),
               ),
             ],
           ),
@@ -128,10 +132,23 @@ class _PhotoGallerySectionState extends State<PhotoGallerySection> {
                     semanticLabel: photo.authorName != null
                         ? 'Фотография точки, автор ${photo.authorName}'
                         : 'Фотография точки',
-                    errorBuilder: (context, _, _) => const Icon(
-                      Icons.broken_image_outlined,
-                      size: 48,
-                      color: AppColors.surfacePrimary,
+                    errorBuilder: (context, _, _) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const Icon(
+                          Icons.broken_image_outlined,
+                          size: 48,
+                          color: AppColors.surfacePrimary,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          'Не удалось загрузить фотографию',
+                          style: Theme.of(dialogContext)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(color: AppColors.surfacePrimary),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -140,6 +157,7 @@ class _PhotoGallerySectionState extends State<PhotoGallerySection> {
                 top: AppSpacing.xs,
                 right: AppSpacing.xs,
                 child: IconButton(
+                  autofocus: true,
                   onPressed: () => Navigator.of(dialogContext).pop(),
                   tooltip: 'Закрыть просмотр фото',
                   icon: Container(
@@ -279,76 +297,136 @@ class _PhotoGallerySectionState extends State<PhotoGallerySection> {
                     final url = AppEnv.publicPhotoUrl(photo.fullPath) ??
                         AppEnv.publicPhotoUrl(photo.thumbPath);
                     return Semantics(
+                      container: true,
                       button: true,
                       image: true,
                       label:
                           'Фотография ${index + 1} из ${photos.length}'
                           '${photo.authorName != null ? ', автор ${photo.authorName}' : ''}',
-                      hint: 'Нажмите, чтобы открыть на весь экран',
-                      excludeSemantics: true,
+                      onTapHint: 'открыть на весь экран',
                       child: Material(
                         color: Colors.transparent,
                         child: InkWell(
                           onTap: () => _openFullScreenViewer(photo),
-                          child: url != null
-                              ? Image.network(
-                                  url,
-                                  fit: BoxFit.cover,
-                                  width: double.infinity,
-                                  height: 224,
-                                  excludeFromSemantics: true,
-                                  errorBuilder: (context, _, _) => Container(
+                          child: ExcludeSemantics(
+                            child: url != null
+                                ? Image.network(
+                                    url,
+                                    fit: BoxFit.cover,
+                                    width: double.infinity,
+                                    height: 224,
+                                    errorBuilder: (context, _, _) => Container(
+                                      color: AppColors.surfaceSecondary,
+                                      alignment: Alignment.center,
+                                      child: const Icon(
+                                        Icons.image_not_supported_outlined,
+                                        size: 36,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  )
+                                : Container(
                                     color: AppColors.surfaceSecondary,
                                     alignment: Alignment.center,
                                     child: const Icon(
-                                      Icons.image_not_supported_outlined,
+                                      Icons.image_outlined,
                                       size: 36,
                                       color: AppColors.textMuted,
                                     ),
                                   ),
-                                )
-                              : Container(
-                                  color: AppColors.surfaceSecondary,
-                                  alignment: Alignment.center,
-                                  child: const Icon(
-                                    Icons.image_outlined,
-                                    size: 36,
-                                    color: AppColors.textMuted,
-                                  ),
-                                ),
+                          ),
                         ),
                       ),
                     );
                   },
                 ),
+                if (photos.length > 1 && safeIndex > 0)
+                  Positioned(
+                    left: AppSpacing.xxs,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: IconButton(
+                        onPressed: () => _pageController.previousPage(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                        ),
+                        tooltip: 'Предыдущее фото',
+                        icon: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: const BoxDecoration(
+                            color: AppColors.offlineBarBg,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.chevron_left_rounded,
+                            size: 20,
+                            color: AppColors.surfacePrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (photos.length > 1 && safeIndex < photos.length - 1)
+                  Positioned(
+                    right: AppSpacing.xxs,
+                    top: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: IconButton(
+                        onPressed: () => _pageController.nextPage(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                        ),
+                        tooltip: 'Следующее фото',
+                        icon: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: const BoxDecoration(
+                            color: AppColors.offlineBarBg,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                            color: AppColors.surfacePrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
                   right: AppSpacing.sm,
                   bottom: AppSpacing.sm,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.xxs,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.offlineBarBg.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      '${safeIndex + 1} / ${photos.length}',
-                      style: AppTypography.tabularLabel(
-                        fontSize: 12,
-                        color: AppColors.surfacePrimary,
+                  child: ExcludeSemantics(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.xxs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.offlineBarBg.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        '${safeIndex + 1} / ${photos.length}',
+                        style: AppTypography.tabularLabel(
+                          fontSize: 12,
+                          color: AppColors.surfacePrimary,
+                        ),
                       ),
                     ),
                   ),
                 ),
-                if (currentPhoto.isMine && !widget.isDemoPoint)
+                if ((currentPhoto.isMine || widget.isModerator) &&
+                    !widget.isDemoPoint)
                   Positioned(
                     top: AppSpacing.xs,
                     right: AppSpacing.xs,
                     child: IconButton(
                       onPressed: () => widget.onDeleteOwnPhoto(currentPhoto),
-                      tooltip: 'Удалить своё фото',
+                      tooltip: currentPhoto.isMine
+                          ? 'Удалить своё фото'
+                          : 'Удалить фото',
                       icon: Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
@@ -377,10 +455,16 @@ class _PhotoGallerySectionState extends State<PhotoGallerySection> {
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: ExcludeSemantics(
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     )
                   : const Icon(Icons.add_a_photo_outlined, size: 18),
-              label: const Text('Добавить фото'),
+              label: Text(
+                widget.isUploading
+                    ? (widget.uploadProgressText ?? 'Загрузка...')
+                    : 'Добавить фото',
+              ),
             ),
           ),
         ],

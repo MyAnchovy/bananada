@@ -2,7 +2,9 @@ import 'package:bananada/data/services/photo_upload_service.dart';
 import 'package:bananada/domain/models/point_detail.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
+import 'package:bananada/ui/core/widgets/nav_icon.dart';
 import 'package:bananada/ui/core/widgets/photo_picker_strip.dart';
+import 'package:bananada/ui/core/widgets/point_category_icon.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -236,7 +238,11 @@ class _AddCheckinSheetState extends State<AddCheckinSheet> {
               const SizedBox(height: AppSpacing.md),
               FilledButton.icon(
                 onPressed: _isUploading ? null : _submit,
-                icon: const Icon(Icons.emoji_food_beverage_rounded, size: 20),
+                icon: const NavSvgIcon(
+                  assetPath: PointCategoryIcon.teaSpotSvgAsset,
+                  size: 20,
+                  color: AppColors.surfacePrimary,
+                ),
                 label: const Text('Отметиться'),
               ),
             ],

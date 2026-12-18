@@ -79,6 +79,49 @@ final class CreatePointRequest {
   final List<UploadedPhoto> photos;
 }
 
+/// Immutable request payload for editing an existing tea spot or spring.
+@immutable
+final class UpdatePointRequest {
+  const UpdatePointRequest({
+    required this.pointId,
+    required this.category,
+    required this.title,
+    this.description,
+    this.visibility,
+    this.hasExistingCategoryDetails = true,
+    this.locationKind = SpotLocationKind.other,
+    this.heatLevel = HeatLevel.thermosOnly,
+    this.silenceLevel = SilenceLevel.calm,
+    this.hasTable = false,
+    this.hasBench = false,
+    this.hasShelter = false,
+    this.hasWindProtection = false,
+    this.hasWaterNearby = false,
+    this.hasShopNearby = false,
+    this.seasonality = SeasonalityKind.allYear,
+    this.sesStatus = SesStatus.unknown,
+  });
+
+  final String pointId;
+  final PointCategory category;
+  final String title;
+  final String? description;
+  /// `'public'` or `'private'`; `null` leaves visibility untouched (e.g. moderator edit).
+  final String? visibility;
+  final bool hasExistingCategoryDetails;
+  final SpotLocationKind locationKind;
+  final HeatLevel heatLevel;
+  final SilenceLevel silenceLevel;
+  final bool hasTable;
+  final bool hasBench;
+  final bool hasShelter;
+  final bool hasWindProtection;
+  final bool hasWaterNearby;
+  final bool hasShopNearby;
+  final SeasonalityKind seasonality;
+  final SesStatus sesStatus;
+}
+
 /// Result returned when inserting a water measurement so the UI can transparently
 /// notify the user if the server outlier trigger flagged the reading.
 @immutable
@@ -226,6 +269,107 @@ class SupabasePointService {
     } on TimeoutException {
       throw const PointServiceException(
         'Сервер не ответил вовремя. Попробуйте сохранить точку ещё раз.',
+      );
+    }
+  }
+
+  /// Updates an existing spot or spring (`public.points` + category detail row).
+  Future<void> updateSpotOrSpring(UpdatePointRequest request) async {
+    final client = _requireAuthedClient();
+
+    try {
+      final pointPatch = <String, dynamic>{
+        'title': request.title.trim(),
+        'description': _nullIfBlank(request.description),
+        if (request.visibility != null) 'visibility': request.visibility,
+      };
+      await client
+          .from('points')
+          .update(pointPatch)
+          .eq('id', request.pointId)
+          .timeout(requestTimeout);
+
+      if (request.category == PointCategory.spot) {
+        final spotPatch = <String, dynamic>{
+          'location_kind': request.locationKind.apiValue,
+          'heat_level': request.heatLevel.apiValue,
+          'silence_level': request.silenceLevel.apiValue,
+          'has_table': request.hasTable,
+          'has_bench': request.hasBench,
+          'has_shelter': request.hasShelter,
+          'has_wind_protection': request.hasWindProtection,
+          'has_water_nearby': request.hasWaterNearby,
+          'has_shop_nearby': request.hasShopNearby,
+          'seasonality': request.seasonality.apiValue,
+        };
+        if (request.hasExistingCategoryDetails) {
+          await client
+              .from('spot_details')
+              .update(spotPatch)
+              .eq('point_id', request.pointId)
+              .timeout(requestTimeout);
+        } else {
+          await client.from('spot_details').insert(<String, dynamic>{
+            'point_id': request.pointId,
+            ...spotPatch,
+          }).timeout(requestTimeout);
+        }
+      } else if (request.category == PointCategory.spring) {
+        final springPatch = <String, dynamic>{
+          'ses_status': request.sesStatus.apiValue,
+        };
+        if (request.hasExistingCategoryDetails) {
+          await client
+              .from('spring_details')
+              .update(springPatch)
+              .eq('point_id', request.pointId)
+              .timeout(requestTimeout);
+        } else {
+          await client.from('spring_details').insert(<String, dynamic>{
+            'point_id': request.pointId,
+            ...springPatch,
+          }).timeout(requestTimeout);
+        }
+      }
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException(
+        'Сервер не ответил вовремя. Попробуйте сохранить изменения ещё раз.',
+      );
+    }
+  }
+
+  /// Updates `sort_order` on editable photos so [coverPhotoId] becomes the cover (`0`).
+  Future<void> setCoverPointPhoto({
+    required String pointId,
+    required String coverPhotoId,
+    required List<PointPhoto> editablePhotos,
+  }) async {
+    final client = _requireAuthedClient();
+
+    try {
+      final ordered = <PointPhoto>[
+        ...editablePhotos.where((photo) => photo.id == coverPhotoId),
+        ...editablePhotos.where((photo) => photo.id != coverPhotoId),
+      ];
+      for (var i = 0; i < ordered.length; i++) {
+        final targetOrder = i.clamp(0, 100);
+        if (ordered[i].sortOrder == targetOrder) {
+          continue;
+        }
+        await client
+            .from('point_photos')
+            .update(<String, dynamic>{'sort_order': targetOrder})
+            .eq('id', ordered[i].id)
+            .eq('point_id', pointId)
+            .timeout(requestTimeout);
+      }
+    } on PostgrestException catch (error) {
+      throw PointServiceException(_mapError(error.message));
+    } on TimeoutException {
+      throw const PointServiceException(
+        'Не удалось обновить обложку фотографии. Проверьте связь.',
       );
     }
   }
@@ -569,6 +713,9 @@ class SupabasePointService {
     }
     if (lower.contains('cannot include links')) {
       return 'Новичкам временно недоступны ссылки и @ники в описаниях и комментариях.';
+    }
+    if (lower.contains('cannot delete or hide verified_by_8cha')) {
+      return 'Точки, одобренные Восьмой\u00A0чашей, нельзя скрыть в личные или удалить.';
     }
     if (lower.contains('cannot delete verified_by_8cha')) {
       return 'Точки, одобренные Восьмой\u00A0чашей, защищены от удаления.';

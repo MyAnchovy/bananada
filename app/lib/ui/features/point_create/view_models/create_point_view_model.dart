@@ -56,6 +56,7 @@ class CreatePointViewModel extends ChangeNotifier {
   String _description = '';
   final List<UploadedPhoto> _photos = <UploadedPhoto>[];
   bool _isUploadingPhoto = false;
+  String? _uploadProgressText;
 
   // Spot fields
   SpotLocationKind _locationKind = SpotLocationKind.forest;
@@ -98,6 +99,7 @@ class CreatePointViewModel extends ChangeNotifier {
   String get description => _description;
   List<UploadedPhoto> get photos => List<UploadedPhoto>.unmodifiable(_photos);
   bool get isUploadingPhoto => _isUploadingPhoto;
+  String? get uploadProgressText => _uploadProgressText;
 
   SpotLocationKind get locationKind => _locationKind;
   HeatLevel get heatLevel => _heatLevel;
@@ -349,14 +351,36 @@ class CreatePointViewModel extends ChangeNotifier {
     required ImageSource source,
     required String? accessToken,
   }) async {
-    if (_photos.length >= maxPhotos) {
+    final remaining = maxPhotos - _photos.length;
+    if (remaining <= 0) {
       return 'Можно прикрепить не более $maxPhotos фотографий.';
     }
     _isUploadingPhoto = true;
+    _uploadProgressText = 'Загрузка...';
     _errorMessage = null;
     _notifySafe();
 
     try {
+      if (source == ImageSource.gallery && remaining > 1) {
+        final batch = await _photoUploadService.pickMultipleFromGalleryAndUpload(
+          maxCount: remaining,
+          accessToken: accessToken,
+          onProgress: (current, total) {
+            _uploadProgressText =
+                total > 1 ? 'Фото $current из $total...' : 'Загрузка...';
+            _notifySafe();
+          },
+        );
+        if (!_isDisposed && batch.uploaded.isNotEmpty) {
+          _photos.addAll(batch.uploaded.take(remaining));
+        }
+        if (batch.errorMessage != null) {
+          _errorMessage = batch.errorMessage;
+          return batch.errorMessage;
+        }
+        return null;
+      }
+
       final uploaded = await _photoUploadService.pickAndUpload(
         source: source,
         accessToken: accessToken,
@@ -370,6 +394,7 @@ class CreatePointViewModel extends ChangeNotifier {
       return error.message;
     } finally {
       _isUploadingPhoto = false;
+      _uploadProgressText = null;
       _notifySafe();
     }
   }

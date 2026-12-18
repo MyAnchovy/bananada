@@ -18,6 +18,14 @@ abstract interface class PointRepository {
 
   Future<String> createSpotOrSpring(CreatePointRequest request);
 
+  Future<void> updateSpotOrSpring(UpdatePointRequest request);
+
+  Future<void> setCoverPointPhoto({
+    required String pointId,
+    required String coverPhotoId,
+    required List<PointPhoto> editablePhotos,
+  });
+
   Future<SpotCheckin> createSpotCheckin({
     required String pointId,
     required String clientUuid,
@@ -115,6 +123,24 @@ class DefaultPointRepository implements PointRepository {
   @override
   Future<String> createSpotOrSpring(CreatePointRequest request) {
     return _service.createSpotOrSpring(request);
+  }
+
+  @override
+  Future<void> updateSpotOrSpring(UpdatePointRequest request) {
+    return _service.updateSpotOrSpring(request);
+  }
+
+  @override
+  Future<void> setCoverPointPhoto({
+    required String pointId,
+    required String coverPhotoId,
+    required List<PointPhoto> editablePhotos,
+  }) {
+    return _service.setCoverPointPhoto(
+      pointId: pointId,
+      coverPhotoId: coverPhotoId,
+      editablePhotos: editablePhotos,
+    );
   }
 
   @override

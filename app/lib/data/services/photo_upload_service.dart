@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:bananada/core/config/app_env.dart';
 import 'package:bananada/domain/models/point_detail.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:http/http.dart' as http;
@@ -18,6 +19,21 @@ class PhotoUploadException implements Exception {
   String toString() => message;
 }
 
+/// Outcome of a multi-photo gallery selection & upload batch, preserving any
+/// photos that succeeded before a partial network/limit error.
+@immutable
+final class PhotoBatchUploadResult {
+  const PhotoBatchUploadResult({
+    required this.uploaded,
+    this.errorMessage,
+  });
+
+  final List<UploadedPhoto> uploaded;
+  final String? errorMessage;
+
+  bool get isEmpty => uploaded.isEmpty;
+}
+
 /// Contract for selecting, compressing (EXIF-free), and uploading photos to
 /// the `upload-photo` Edge Function.
 abstract interface class PhotoUploadService {
@@ -25,6 +41,15 @@ abstract interface class PhotoUploadService {
     required ImageSource source,
     required String? accessToken,
     String purpose = 'point',
+  });
+
+  /// Opens the native multi-select gallery picker for up to [maxCount] photos
+  /// and compresses/uploads each one sequentially with optional progress callback.
+  Future<PhotoBatchUploadResult> pickMultipleFromGalleryAndUpload({
+    required int maxCount,
+    required String? accessToken,
+    String purpose = 'point',
+    void Function(int current, int total)? onProgress,
   });
 }
 
@@ -56,19 +81,7 @@ class DefaultPhotoUploadService implements PhotoUploadService {
     required String? accessToken,
     String purpose = 'point',
   }) async {
-    final uploadUri = AppEnv.uploadPhotoUri;
-    if (uploadUri == null) {
-      throw const PhotoUploadException(
-        'Загрузка фото доступна только при подключённом облаке Supabase.',
-      );
-    }
-
-    final token = accessToken?.trim() ?? '';
-    if (token.isEmpty) {
-      throw const PhotoUploadException(
-        'Войдите в аккаунт, чтобы прикреплять фотографии.',
-      );
-    }
+    final (:uploadUri, :token) = _validateUploadContext(accessToken);
 
     XFile? picked;
     try {
@@ -88,6 +101,102 @@ class DefaultPhotoUploadService implements PhotoUploadService {
       return null;
     }
 
+    return _compressAndUploadFile(
+      picked,
+      uploadUri: uploadUri,
+      token: token,
+      purpose: purpose,
+    );
+  }
+
+  @override
+  Future<PhotoBatchUploadResult> pickMultipleFromGalleryAndUpload({
+    required int maxCount,
+    required String? accessToken,
+    String purpose = 'point',
+    void Function(int current, int total)? onProgress,
+  }) async {
+    if (maxCount <= 0) {
+      return const PhotoBatchUploadResult(uploaded: <UploadedPhoto>[]);
+    }
+
+    final (:uploadUri, :token) = _validateUploadContext(accessToken);
+
+    List<XFile> pickedFiles;
+    try {
+      if (maxCount == 1) {
+        final single = await _picker.pickImage(source: ImageSource.gallery);
+        pickedFiles = single == null ? const <XFile>[] : <XFile>[single];
+      } else {
+        // Android 13+ Photo Picker opens native multi-select checkboxes when
+        // `pickMultiImage(limit: ...)` is used with limit >= 2.
+        final multi = await _picker.pickMultiImage(limit: maxCount);
+        pickedFiles = multi.take(maxCount).toList(growable: false);
+      }
+    } on PlatformException {
+      throw const PhotoUploadException(
+        'Нет доступа к галерее. Разрешите доступ к фотографиям в настройках телефона.',
+      );
+    } catch (_) {
+      throw const PhotoUploadException(
+        'Не удалось открыть галерею. Попробуйте ещё раз.',
+      );
+    }
+
+    if (pickedFiles.isEmpty) {
+      return const PhotoBatchUploadResult(uploaded: <UploadedPhoto>[]);
+    }
+
+    final uploaded = <UploadedPhoto>[];
+    String? errorMessage;
+
+    for (var i = 0; i < pickedFiles.length; i++) {
+      onProgress?.call(i + 1, pickedFiles.length);
+      try {
+        final result = await _compressAndUploadFile(
+          pickedFiles[i],
+          uploadUri: uploadUri,
+          token: token,
+          purpose: purpose,
+        );
+        uploaded.add(result);
+      } on PhotoUploadException catch (error) {
+        errorMessage = uploaded.isEmpty
+            ? error.message
+            : 'Загружено ${uploaded.length} из ${pickedFiles.length} фото. ${error.message}';
+        break;
+      }
+    }
+
+    return PhotoBatchUploadResult(
+      uploaded: List<UploadedPhoto>.unmodifiable(uploaded),
+      errorMessage: errorMessage,
+    );
+  }
+
+  ({Uri uploadUri, String token}) _validateUploadContext(String? accessToken) {
+    final uploadUri = AppEnv.uploadPhotoUri;
+    if (uploadUri == null) {
+      throw const PhotoUploadException(
+        'Загрузка фото доступна только при подключённом облаке Supabase.',
+      );
+    }
+
+    final token = accessToken?.trim() ?? '';
+    if (token.isEmpty) {
+      throw const PhotoUploadException(
+        'Войдите в аккаунт, чтобы прикреплять фотографии.',
+      );
+    }
+    return (uploadUri: uploadUri, token: token);
+  }
+
+  Future<UploadedPhoto> _compressAndUploadFile(
+    XFile picked, {
+    required Uri uploadUri,
+    required String token,
+    required String purpose,
+  }) async {
     var fullBuffer = await _compressVariant(
       picked,
       maxEdge: _fullMaxEdge,

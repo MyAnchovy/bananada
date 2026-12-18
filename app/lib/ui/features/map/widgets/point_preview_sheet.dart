@@ -4,6 +4,7 @@ import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
 import 'package:bananada/ui/core/widgets/navigator_chooser_sheet.dart';
+import 'package:bananada/ui/core/widgets/point_category_icon.dart';
 import 'package:bananada/ui/features/map/widgets/emergency_cache_alert_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,13 +42,6 @@ class PointPreviewSheet extends StatelessWidget {
         PointCategory.spring => AppColors.springSoft,
         PointCategory.cache => AppColors.cacheSoft,
         PointCategory.teahouse => AppColors.eighthCupSoft,
-      };
-
-  IconData get _categoryIcon => switch (point.category) {
-        PointCategory.spot => Icons.emoji_food_beverage_rounded,
-        PointCategory.spring => Icons.water_drop_rounded,
-        PointCategory.cache => Icons.inventory_2_rounded,
-        PointCategory.teahouse => Icons.storefront_rounded,
       };
 
   Future<void> _copyCoordinates(BuildContext context) async {
@@ -128,7 +122,14 @@ class PointPreviewSheet extends StatelessWidget {
                                 runSpacing: AppSpacing.xs,
                                 children: <Widget>[
                                   _PillBadge(
-                                    icon: _categoryIcon,
+                                    leading: PointCategoryIcon(
+                                      category: point.category,
+                                      cacheFormat: point.cacheFormat,
+                                      size: 15,
+                                      color: point.category == PointCategory.spot
+                                          ? AppColors.spotDark
+                                          : _accentColor,
+                                    ),
                                     label: point.category.label,
                                     background: _softAccentColor,
                                     foreground: point.category == PointCategory.spot
@@ -920,14 +921,16 @@ class _MetricTile extends StatelessWidget {
 
 class _PillBadge extends StatelessWidget {
   const _PillBadge({
-    required this.icon,
+    this.icon,
+    this.leading,
     required this.label,
     required this.background,
     required this.foreground,
     this.useTabular = false,
   });
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget? leading;
   final String label;
   final Color background;
   final Color foreground;
@@ -950,7 +953,10 @@ class _PillBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(icon, size: 14, color: foreground),
+          if (leading != null)
+            leading!
+          else if (icon != null)
+            Icon(icon, size: 14, color: foreground),
           const SizedBox(width: 5),
           Flexible(
             child: Text(

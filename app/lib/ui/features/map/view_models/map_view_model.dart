@@ -276,6 +276,13 @@ class MapViewModel extends ChangeNotifier {
           _myPrivatePoints.where((item) => item.id != point.id).toList()
             ..insert(0, point);
       _myPrivatePoints = List<MapPoint>.unmodifiable(nextPrivate);
+    } else {
+      _myPrivatePoints = List<MapPoint>.unmodifiable(
+        _myPrivatePoints.where((item) => item.id != point.id),
+      );
+    }
+    if (_selectedPoint?.id == point.id) {
+      _selectedPoint = point;
     }
     _notifySafe();
   }

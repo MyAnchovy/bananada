@@ -4,6 +4,7 @@ import 'package:bananada/domain/models/point_detail.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
+import 'package:bananada/ui/core/widgets/point_category_icon.dart';
 import 'package:bananada/ui/features/point_create/view_models/create_point_view_model.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
@@ -114,10 +115,9 @@ class CreateStepLocation extends StatelessWidget {
                                   ),
                                 ],
                               ),
-                              child: Icon(
-                                viewModel.category == PointCategory.spring
-                                    ? Icons.water_drop_rounded
-                                    : Icons.emoji_food_beverage_rounded,
+                              alignment: Alignment.center,
+                              child: PointCategoryIcon(
+                                category: viewModel.category,
                                 color: AppColors.surfacePrimary,
                                 size: 20,
                               ),
@@ -314,7 +314,7 @@ class CreateStepLocation extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               _CategoryChoiceCard(
-                icon: Icons.emoji_food_beverage_rounded,
+                category: PointCategory.spot,
                 title: 'Место для чая',
                 subtitle: 'Поляна, берег, тихая скамейка',
                 accent: AppColors.spotPrimary,
@@ -325,7 +325,7 @@ class CreateStepLocation extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               _CategoryChoiceCard(
-                icon: Icons.water_drop_rounded,
+                category: PointCategory.spring,
                 title: 'Родник',
                 subtitle: 'Выход воды, замеры и чай',
                 accent: AppColors.springPrimary,
@@ -343,7 +343,7 @@ class CreateStepLocation extends StatelessWidget {
               children: <Widget>[
                 Expanded(
                   child: _CategoryChoiceCard(
-                    icon: Icons.emoji_food_beverage_rounded,
+                    category: PointCategory.spot,
                     title: 'Место для чая',
                     subtitle: 'Поляна, берег, тихая скамейка',
                     accent: AppColors.spotPrimary,
@@ -356,7 +356,7 @@ class CreateStepLocation extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: _CategoryChoiceCard(
-                    icon: Icons.water_drop_rounded,
+                    category: PointCategory.spring,
                     title: 'Родник',
                     subtitle: 'Выход воды, замеры и чай',
                     accent: AppColors.springPrimary,
@@ -455,7 +455,7 @@ class CreateStepLocation extends StatelessWidget {
 
 class _CategoryChoiceCard extends StatelessWidget {
   const _CategoryChoiceCard({
-    required this.icon,
+    required this.category,
     required this.title,
     required this.subtitle,
     required this.accent,
@@ -465,7 +465,7 @@ class _CategoryChoiceCard extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  final PointCategory category;
   final String title;
   final String subtitle;
   final Color accent;
@@ -504,14 +504,15 @@ class _CategoryChoiceCard extends StatelessWidget {
                     Container(
                       width: 40,
                       height: 40,
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: isSelected ? accent : softBg,
                         borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                       ),
-                      child: Icon(
-                        icon,
+                      child: PointCategoryIcon(
+                        category: category,
                         color: isSelected ? AppColors.surfacePrimary : accent,
-                        size: 20,
+                        size: 22,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),

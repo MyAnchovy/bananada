@@ -2,6 +2,7 @@ import 'package:bananada/domain/models/map_point.dart';
 import 'package:bananada/ui/core/theme/app_colors.dart';
 import 'package:bananada/ui/core/theme/app_spacing.dart';
 import 'package:bananada/ui/core/theme/app_typography.dart';
+import 'package:bananada/ui/core/widgets/point_category_icon.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Modal bottom sheet («Что нового») listing recent points, water readings,
@@ -162,13 +163,6 @@ class _FeedPointTile extends StatelessWidget {
         PointCategory.teahouse => AppColors.eighthCupSoft,
       };
 
-  IconData get _icon => switch (point.category) {
-        PointCategory.spot => Icons.emoji_food_beverage_rounded,
-        PointCategory.spring => Icons.water_drop_rounded,
-        PointCategory.cache => Icons.inventory_2_rounded,
-        PointCategory.teahouse => Icons.storefront_rounded,
-      };
-
   String _summaryLine() {
     if (point.category == PointCategory.spring && point.latestPpm != null) {
       final ph = point.latestPh != null
@@ -210,11 +204,17 @@ class _FeedPointTile extends StatelessWidget {
               Container(
                 width: 40,
                 height: 40,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: _softBg,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                 ),
-                child: Icon(_icon, color: _accent, size: 20),
+                child: PointCategoryIcon(
+                  category: point.category,
+                  cacheFormat: point.cacheFormat,
+                  color: _accent,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(

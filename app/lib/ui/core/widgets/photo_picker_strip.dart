@@ -18,6 +18,7 @@ class PhotoPickerStrip extends StatelessWidget {
     required this.onRemoveAt,
     this.maxPhotos = 5,
     this.isUploading = false,
+    this.uploadProgressText,
     this.helperText,
     super.key,
   });
@@ -27,9 +28,14 @@ class PhotoPickerStrip extends StatelessWidget {
   final ValueChanged<int> onRemoveAt;
   final int maxPhotos;
   final bool isUploading;
+  final String? uploadProgressText;
   final String? helperText;
 
   Future<void> _openSourceSheet(BuildContext context) async {
+    final remaining = math.max(1, maxPhotos - photos.length);
+    final galleryLabel = remaining > 1
+        ? 'Выбрать из галереи (до $remaining фото)'
+        : 'Выбрать из галереи';
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       isScrollControlled: true,
@@ -61,27 +67,30 @@ class PhotoPickerStrip extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  'Добавить фотографию',
+                  remaining > 1 ? 'Добавить фотографии' : 'Добавить фотографию',
                   style: Theme.of(sheetContext).textTheme.titleLarge,
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'EXIF и GPS-метки снимка автоматически удаляются перед сохранением.',
+                remaining > 1
+                    ? 'Можно отметить сразу несколько снимков в галерее. EXIF и GPS-метки удаляются автоматически.'
+                    : 'EXIF и GPS-метки снимка автоматически удаляются перед сохранением.',
                 style: Theme.of(sheetContext).textTheme.bodySmall,
               ),
               const SizedBox(height: AppSpacing.md),
               FilledButton.icon(
-                onPressed: () => Navigator.of(sheetContext).pop(ImageSource.camera),
-                icon: const Icon(Icons.photo_camera_rounded, size: 20),
-                label: const Text('Снять на камеру'),
+                onPressed: () =>
+                    Navigator.of(sheetContext).pop(ImageSource.gallery),
+                icon: const Icon(Icons.photo_library_rounded, size: 20),
+                label: Text(galleryLabel),
               ),
               const SizedBox(height: AppSpacing.sm),
               OutlinedButton.icon(
                 onPressed: () =>
-                    Navigator.of(sheetContext).pop(ImageSource.gallery),
-                icon: const Icon(Icons.photo_library_outlined, size: 20),
-                label: const Text('Выбрать из галереи'),
+                    Navigator.of(sheetContext).pop(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined, size: 20),
+                label: const Text('Снять на камеру'),
               ),
             ],
           ),
@@ -108,9 +117,12 @@ class PhotoPickerStrip extends StatelessWidget {
           spacing: AppSpacing.xs,
           runSpacing: AppSpacing.xxs,
           children: <Widget>[
-            Text(
-              'Фотографии (${photos.length}/$maxPhotos)',
-              style: textTheme.titleSmall,
+            Semantics(
+              header: true,
+              child: Text(
+                'Фотографии (${photos.length}/$maxPhotos)',
+                style: textTheme.titleSmall,
+              ),
             ),
             Text(
               'EXIF очищается',
@@ -143,46 +155,55 @@ class PhotoPickerStrip extends StatelessWidget {
                     const SizedBox(width: AppSpacing.xs),
                   ],
                   if (isUploading) ...<Widget>[
-                    Container(
-                      width: addWidth,
-                      height: tileHeight - 4,
-                      padding: const EdgeInsets.all(AppSpacing.xs),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceSecondary,
-                        borderRadius:
-                            BorderRadius.circular(AppSpacing.radiusMd),
-                        border: Border.all(color: AppColors.borderSubtle),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              color: AppColors.spotPrimary,
-                              semanticsLabel: 'Загрузка фотографии',
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: Container(
+                        width: addWidth,
+                        height: tileHeight - 4,
+                        padding: const EdgeInsets.all(AppSpacing.xs),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSecondary,
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusMd),
+                          border: Border.all(color: AppColors.borderSubtle),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: ExcludeSemantics(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: AppColors.spotPrimary,
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            'Загрузка...',
-                            textAlign: TextAlign.center,
-                            style: textTheme.bodySmall?.copyWith(
-                              color: AppColors.textSecondary,
+                            const SizedBox(height: AppSpacing.xs),
+                            Flexible(
+                              child: Text(
+                                uploadProgressText ?? 'Загрузка...',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.xs),
                   ],
                   if (canAddMore)
                     Semantics(
+                      container: true,
                       button: true,
                       label: 'Добавить фото',
-                      excludeSemantics: true,
                       child: Material(
                         color: AppColors.bgCanvas,
                         shape: RoundedRectangleBorder(
@@ -195,29 +216,31 @@ class PhotoPickerStrip extends StatelessWidget {
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
                           onTap: () => _openSourceSheet(context),
-                          child: SizedBox(
-                            width: addWidth,
-                            height: tileHeight - 4,
-                            child: Padding(
-                              padding: const EdgeInsets.all(AppSpacing.xs),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: <Widget>[
-                                  const Icon(
-                                    Icons.add_a_photo_outlined,
-                                    color: AppColors.spotPrimary,
-                                    size: 24,
-                                  ),
-                                  const SizedBox(height: AppSpacing.xxs),
-                                  Text(
-                                    'Добавить фото',
-                                    textAlign: TextAlign.center,
-                                    style: textTheme.labelSmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textPrimary,
+                          child: ExcludeSemantics(
+                            child: SizedBox(
+                              width: addWidth,
+                              height: tileHeight - 4,
+                              child: Padding(
+                                padding: const EdgeInsets.all(AppSpacing.xs),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: <Widget>[
+                                    const Icon(
+                                      Icons.add_a_photo_outlined,
+                                      color: AppColors.spotPrimary,
+                                      size: 24,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: AppSpacing.xxs),
+                                    Text(
+                                      'Добавить фото',
+                                      textAlign: TextAlign.center,
+                                      style: textTheme.labelSmall?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -266,80 +289,89 @@ class _PhotoThumbTile extends StatelessWidget {
         height: 96,
         fit: BoxFit.cover,
         semanticLabel: 'Загруженное фото ${index + 1}',
-        errorBuilder: (context, _, _) => const _PhotoPlaceholder(),
+        errorBuilder: (context, _, _) => _PhotoPlaceholder(index: index),
       );
     } else {
-      image = const _PhotoPlaceholder();
+      image = _PhotoPlaceholder(index: index);
     }
 
-    return SizedBox(
-      width: 104,
-      height: 104,
-      child: Stack(
-        children: <Widget>[
-          Positioned(
-            left: 0,
-            bottom: 0,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(color: AppColors.borderSubtle),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+    return Align(
+      alignment: Alignment.bottomLeft,
+      child: SizedBox(
+        width: 104,
+        height: 104,
+        child: Stack(
+          children: <Widget>[
+            Positioned(
+              left: 0,
+              bottom: 0,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.borderSubtle),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                  ),
+                  child: image,
                 ),
-                child: image,
               ),
             ),
-          ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: IconButton(
-                onPressed: onRemove,
-                tooltip: 'Удалить фото ${index + 1}',
-                alignment: Alignment.topRight,
-                padding: EdgeInsets.zero,
-                icon: Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    color: AppColors.offlineBarBg.withValues(alpha: 0.88),
-                    shape: BoxShape.circle,
-                    border: Border.all(
+            Positioned(
+              top: 0,
+              right: 0,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  onPressed: onRemove,
+                  tooltip: 'Удалить фото ${index + 1}',
+                  alignment: Alignment.topRight,
+                  padding: EdgeInsets.zero,
+                  icon: Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: AppColors.offlineBarBg.withValues(alpha: 0.88),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: AppColors.surfacePrimary,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 16,
                       color: AppColors.surfacePrimary,
-                      width: 1.5,
                     ),
                   ),
-                  child: const Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: AppColors.surfacePrimary,
-                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
 class _PhotoPlaceholder extends StatelessWidget {
-  const _PhotoPlaceholder();
+  const _PhotoPlaceholder({required this.index});
+
+  final int index;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 100,
-      height: 100,
-      color: AppColors.surfaceSecondary,
-      child: const Icon(
-        Icons.image_outlined,
-        color: AppColors.textMuted,
+    return Semantics(
+      image: true,
+      label: 'Фото ${index + 1}, превью недоступно',
+      child: Container(
+        width: 96,
+        height: 96,
+        color: AppColors.surfaceSecondary,
+        child: const Icon(
+          Icons.image_outlined,
+          color: AppColors.textMuted,
+        ),
       ),
     );
   }

@@ -6,7 +6,7 @@ enum TrustLevel {
   newcomer('newcomer', 'Новичок', 'assets/icons/trust_newcomer.svg'),
   trusted('trusted', 'Проверенный', 'assets/icons/trust_verified.svg'),
   keeper('keeper', 'Хранитель', 'assets/icons/trust_keeper.svg'),
-  admin('admin', 'Хранитель', 'assets/icons/trust_keeper.svg');
+  admin('admin', 'Хранитель • Админ', 'assets/icons/trust_keeper.svg');
 
   const TrustLevel(this.apiValue, this.label, this.svgAssetPath);
 
